@@ -35,6 +35,7 @@ type Engine interface {
 	// on the session's cluster. It returns a [*CheckError] listing every
 	// reason it cannot: an engine block it does not claim (a [*BlockError])
 	// or a capability it lacks (a [*CapabilityError]).
+	// [CheckStack] does the part every engine shares.
 	Check(ctx context.Context, s *stack.Stack, sess Session) error
 
 	// Up brings s up as the environment ref, creating or updating it, and
