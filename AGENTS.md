@@ -10,9 +10,9 @@ a cluster provider and an engine at run time, and a conformance suite. Module
 `github.com/blairham/stack-spec`, Go 1.27. It depends on nothing else in its family; everything
 else depends on it.
 
-**Pre-release.** `stack` (the model) and `engine` (the contract, its registry and `CheckStack`)
-are implemented; `backends` and `conformance` are still stubs that return a not-implemented
-error.
+**Pre-release.** `stack` (the model), `engine` (the contract, its registry and `CheckStack`) and
+`backends` (`backends.yaml`, go-flags binding, precedence and the record) are implemented;
+`conformance` is still a skeleton that skips.
 
 ## Quick reference
 
@@ -37,6 +37,9 @@ error.
 - **A block is never silently ignored.** An engine claims its own engine block and refuses, with
   a typed error before anything runs, any block it cannot honor.
 - **Secrets are references, never values.**
+- **Options name their owner.** In `backends.yaml`, cluster options sit beside their `provider`
+  and `engineOptions` beside their `engine`, so a default for one provider never applies to
+  another. go-flags `env` tags are refused: the library never reads the environment.
 - **The YAML library stays out of the API.** `internal/strictyaml` walks the parsed node tree
   itself, so every problem is located and reading continues after one; anchors, aliases and merge
   keys are refused so every tool sees exactly what is written.
