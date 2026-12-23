@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/blairham/stack-spec/security/advisories/new
+    about: Privately, please -- especially a stack or backends file that makes stack-spec read outside the paths it was given, or a secret value that ends up in its output.

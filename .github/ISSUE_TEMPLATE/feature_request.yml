@@ -1,0 +1,24 @@
+name: Feature request
+description: Something stack-spec should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like stack-spec to do?
+      description: The problem first, then the change you have in mind.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - the stack file
+        - engine blocks
+        - the engine contract
+        - backends and flags
+        - the conformance suite
+        - something else
+    validations:
+      required: true

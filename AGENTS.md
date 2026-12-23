@@ -1,0 +1,69 @@
+# AGENTS.md: stack-spec
+
+Guidance for AI coding agents working in this repo. `CLAUDE.md` imports it.
+
+## Project overview
+
+The contract shared by tools that run multi-service development environments: the neutral
+service model (`stack.yaml`), the engine contract every engine implements, the backends that pick
+a cluster provider and an engine at run time, and a conformance suite. Module
+`github.com/blairham/stack-spec`, Go 1.27. It depends on nothing else in its family; everything
+else depends on it.
+
+**Pre-release.** The repository is set up; the code has not landed yet. Until it does, `doc.go`
+is the whole module.
+
+## Quick reference
+
+| | |
+| --- | --- |
+| `make build` | `go build ./...` |
+| `make test` | `go test -race ./...` (no cluster, no docker) |
+| `make fmt` / `make vet` / `make tidy` | gofumpt, `go vet`, `go mod tidy` |
+
+## Design decisions
+
+- **Small and slow-moving.** Every engine and tool in the family imports this module, so its
+  public surface stays small. It is `v0` (breaking changes allowed) until two engines and one
+  consumer pass its conformance suite; from `v1` it only ever gains fields.
+- **The library never touches the process.** No environment reads, standard streams, `os.Exit`,
+  signals, working directory or `$HOME`. Callers pass paths and values in. `context.Context` is
+  the only way to cancel.
+- **No package-level mutable state.** Defaults are functions, never exported `var`s. Registries
+  are values a caller creates, not globals.
+- **Strict and complete.** Decoding rejects unknown fields. Validation reports every error, with
+  its location, in a deterministic order, not only the first.
+- **A block is never silently ignored.** An engine claims its own engine block and refuses, with
+  a typed error before anything runs, any block it cannot honor.
+- **Secrets are references, never values.**
+
+## Conventions
+
+- Go, gofumpt, golangci-lint v2 via the pre-commit hook (never by hand); SPDX header on every
+  `.go` file. American English, no em dashes in prose.
+- No names of other tools, organizations or their services in code, comments, tests or history:
+  examples use neutral names (`example.dev`, `web`, `api`).
+- The baseline's synced files (`.golangci.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`,
+  `.yamllint.yml`, `.editorconfig`, `.github/renovate.json5`, `.github/CODEOWNERS`, the Scorecard and
+  CodeQL workflows) are rendered by `blairham/.github`'s `make sync REPO=stack-spec`; never
+  hand-edit them. It is listed in `repos.yml` there, so the weekly drift check covers it.
+
+## CI/CD
+
+- `ci.yml` calls `blairham/.github`'s `go-ci.yml` (Pre-commit, Build and test, Fuzz); its checks
+  report as `CI / <job>`.
+- `pr-title.yml` requires a Conventional Commit title: it is the changelog entry and the bump.
+- Releases are release-please's (`release-please.yml`): merging its `chore(main): release X.Y.Z`
+  pull request tags and calls `release.yml`, which runs `go-release.yml`. It is a library, so
+  nothing is built: the release is the tagged source archive, a signed `checksums.txt` and
+  provenance. The first release is `v0.0.0`.
+- The repository needs the same settings as the other release-please repos: the
+  `RELEASE_APP_CLIENT_ID` variable, the `RELEASE_APP_PRIVATE_KEY` secret, private vulnerability
+  reporting, and a `main` ruleset requiring the CI, CodeQL and PR title checks.
+
+## Testing
+
+- `go test -race ./...` needs no cluster and no docker. Files a test reads or writes live under
+  `t.TempDir()`; tests never read the real home directory or environment.
+- New functionality comes with tests in the same pull request; a bug fix with the test that would
+  have caught it.

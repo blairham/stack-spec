@@ -1,0 +1,47 @@
+name: Bug report
+description: Something stack-spec got wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **If stack-spec read a file outside the paths it
+        was given, or put a secret's value in an error, event or output, that is
+        a security issue** -- report it privately through Security → Report a
+        vulnerability, not here.
+
+        Stack and backends files can name hosts, registries and paths. Paste
+        only what reproduces the problem, and redact anything private.
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: "The stack-spec version in your go.mod and `go version`."
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - the stack file (decoding or validation)
+        - engine blocks
+        - the engine contract or registry
+        - backends, flags or precedence
+        - the conformance suite
+        - something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: The call you made and a minimal stack or backends file that shows it.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output
+      description: The error or log output. Redact anything private.
+      render: shell
