@@ -10,8 +10,9 @@ a cluster provider and an engine at run time, and a conformance suite. Module
 `github.com/blairham/stack-spec`, Go 1.27. It depends on nothing else in its family; everything
 else depends on it.
 
-**Pre-release.** `stack` (the model) is implemented; `engine`, `backends` and `conformance` are
-still stubs that return a not-implemented error.
+**Pre-release.** `stack` (the model) and `engine` (the contract, its registry and `CheckStack`)
+are implemented; `backends` and `conformance` are still stubs that return a not-implemented
+error.
 
 ## Quick reference
 
