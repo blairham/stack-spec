@@ -5,6 +5,7 @@ package strictyaml
 
 import (
 	"errors"
+	"maps"
 	"reflect"
 	"strconv"
 	"strings"
@@ -81,8 +82,7 @@ func (r *Reader) known(n *yaml.Node, path string, t reflect.Type) {
 // skips; ",inline" lifts the embedded struct's keys.
 func structFields(t reflect.Type) map[string]reflect.Type {
 	out := map[string]reflect.Type{}
-	for i := range t.NumField() {
-		f := t.Field(i)
+	for f := range t.Fields() {
 		if !f.IsExported() {
 			continue
 		}
@@ -97,9 +97,7 @@ func structFields(t reflect.Type) map[string]reflect.Type {
 				ft = ft.Elem()
 			}
 			if ft.Kind() == reflect.Struct {
-				for k, v := range structFields(ft) {
-					out[k] = v
-				}
+				maps.Copy(out, structFields(ft))
 			}
 			continue
 		}

@@ -185,6 +185,7 @@ func TestDecodeRefuses(t *testing.T) {
 		{name: "null service", src: "services:\n  web:\n", want: "services.web: must be a mapping"},
 		{name: "block not a mapping", src: "services:\n  web:\n    kubernetes: yes\n", want: "services.web.kubernetes: must be a mapping"},
 		{name: "unknown block kind", src: "services:\n  web:\n    nomad: {}\n", want: `unknown field "nomad"`},
+		{name: "replicas overflow", src: "services:\n  web:\n    replicas: 4294967296\n", want: "must be an integer between"},
 		{name: "replicas float", src: "services:\n  web:\n    replicas: 1.5\n", want: "must be an integer"},
 		{name: "readOnly string", src: "services:\n  web:\n    volumes: [{readOnly: \"yes\"}]\n", want: "must be true or false"},
 		{name: "command string", src: "services:\n  web:\n    command: serve\n", want: "must be a list"},

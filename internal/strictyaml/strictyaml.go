@@ -216,15 +216,17 @@ func (r *Reader) String(n *yaml.Node, path string) string {
 	return n.Value
 }
 
-// Int reads an integer.
+// Int reads an integer that fits in 32 bits: every integer in these files is
+// a port, a count or a replica number, and a bound that is the same on every
+// platform keeps a file valid everywhere it is valid anywhere.
 func (r *Reader) Int(n *yaml.Node, path string) int {
 	if !isScalar(n) || n.Tag != "!!int" {
 		r.Errorf(n, path, "must be an integer")
 		return 0
 	}
-	v, err := strconv.ParseInt(n.Value, 0, 64)
-	if err != nil || v != int64(int(v)) {
-		r.Errorf(n, path, "must be an integer")
+	v, err := strconv.ParseInt(n.Value, 0, 32)
+	if err != nil {
+		r.Errorf(n, path, "must be an integer between -2147483648 and 2147483647")
 		return 0
 	}
 	return int(v)
