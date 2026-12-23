@@ -25,7 +25,7 @@ services:
   web:
     image: example.dev/web:1.4
     ports: [8080]
-    depends_on:
+    dependsOn:
       api: { condition: ready }
   api:
     build: { context: ./api }
@@ -33,6 +33,8 @@ services:
       LOG_LEVEL: info
     secrets:
       DB_PASSWORD: { ref: db-password }
+    readiness:
+      http: { port: 8080, path: /healthz }
   db:
     image: postgres:17
     kubernetes:            # honored by a Kubernetes-native engine, refused by any other

@@ -3,7 +3,12 @@
 
 package stack
 
-import "fmt"
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+)
 
 // Location is a position in a stack file. Line and Column count from one;
 // zero means unknown.
@@ -13,9 +18,17 @@ type Location struct {
 	Column int
 }
 
-// String formats the location as file:line:column.
+// String formats the location as file:line:column, leaving out what is
+// unknown.
 func (l Location) String() string {
-	return fmt.Sprintf("%s:%d:%d", l.File, l.Line, l.Column)
+	switch {
+	case l.Line == 0:
+		return l.File
+	case l.Column == 0:
+		return fmt.Sprintf("%s:%d", l.File, l.Line)
+	default:
+		return fmt.Sprintf("%s:%d:%d", l.File, l.Line, l.Column)
+	}
 }
 
 // Problem is one thing wrong with a stack.
@@ -28,9 +41,20 @@ type Problem struct {
 	Location Location
 }
 
-// String formats the problem as "file:line:column: path: message".
+// String formats the problem as "file:line:column: path: message", leaving
+// out an empty location or path.
 func (p Problem) String() string {
-	return fmt.Sprintf("%s: %s: %s", p.Location, p.Path, p.Message)
+	var b strings.Builder
+	if loc := p.Location.String(); loc != "" {
+		b.WriteString(loc)
+		b.WriteString(": ")
+	}
+	if p.Path != "" {
+		b.WriteString(p.Path)
+		b.WriteString(": ")
+	}
+	b.WriteString(p.Message)
+	return b.String()
 }
 
 // ValidationError is every problem decoding or validation found, sorted by file,
@@ -41,8 +65,24 @@ type ValidationError struct {
 
 // Error joins the problems, one per line.
 func (e *ValidationError) Error() string {
-	_ = e
-	return errNotImplemented.Error()
+	lines := make([]string, len(e.Problems))
+	for i, p := range e.Problems {
+		lines[i] = p.String()
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (e *ValidationError) sort() {
+	slices.SortStableFunc(e.Problems, func(a, b Problem) int {
+		return cmp.Or(
+			cmp.Compare(a.Location.File, b.Location.File),
+			cmp.Compare(a.Location.Line, b.Location.Line),
+			cmp.Compare(a.Location.Column, b.Location.Column),
+			cmp.Compare(a.Path, b.Path),
+			cmp.Compare(a.Message, b.Message),
+		)
+	})
+	e.Problems = slices.Compact(e.Problems)
 }
 
 // Error is a constant error, so sentinel errors are immutable values.
@@ -51,4 +91,5 @@ type Error string
 // Error returns the message.
 func (e Error) Error() string { return string(e) }
 
-const errNotImplemented Error = "stack: not implemented"
+// ErrNoRoot means [LoadOptions.Root] was not set.
+const ErrNoRoot Error = "stack: LoadOptions.Root is nil"

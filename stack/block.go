@@ -3,6 +3,12 @@
 
 package stack
 
+import (
+	"go.yaml.in/yaml/v3"
+
+	"github.com/blairham/stack-spec/internal/strictyaml"
+)
+
 // BlockKind names an engine block: the key it sits under in a stack file.
 type BlockKind string
 
@@ -24,8 +30,9 @@ func BlockKinds() []BlockKind {
 // belong to the engine that claims its kind: this package keeps them, with
 // their location, and decodes them only when asked.
 type Block struct {
-	raw  any
+	raw  *yaml.Node
 	kind BlockKind
+	path string
 	loc  Location
 }
 
@@ -36,10 +43,18 @@ func (b Block) Kind() BlockKind { return b.kind }
 func (b Block) Location() Location { return b.loc }
 
 // Decode decodes the block strictly into out, a pointer to the claiming
-// engine's own type. An unknown field is an error, located in the stack
+// engine's own type. Every key the type does not define is a problem, and
+// every problem is returned in one [*ValidationError] located in the stack
 // file, so an engine never silently ignores part of its own block.
 func (b Block) Decode(out any) error {
-	_ = b.raw
-	_ = out
-	return errNotImplemented
+	if b.raw == nil {
+		return &ValidationError{Problems: []Problem{{
+			Path:     b.path,
+			Message:  "the block holds nothing to decode",
+			Location: b.loc,
+		}}}
+	}
+	r := strictyaml.NewReader(b.loc.File)
+	r.Decode(b.raw, b.path, out)
+	return problemsError(r)
 }

@@ -30,6 +30,9 @@ type Stack struct {
 	// Name names the stack. An engine may prefix or suffix it, but two stacks
 	// with different names never share an environment.
 	Name string
+	// locs maps each field path to where it was written, for locating
+	// validation problems. Nil for a Stack built in code.
+	locs map[string]Location
 }
 
 // Service is one service: what runs, how it is reached and what it needs.
