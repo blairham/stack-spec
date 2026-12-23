@@ -3,14 +3,22 @@
 
 package backends
 
-// Kind says what a registered name is.
+import (
+	"fmt"
+	"reflect"
+	"slices"
+	"sync"
+)
+
+// Kind says what a name is.
 type Kind string
 
-// The kinds of name a [Registry] holds.
+// The kinds of name.
 const (
 	KindProvider Kind = "provider"
 	KindEngine   Kind = "engine"
 	KindBlock    Kind = "block"
+	KindBackend  Kind = "backend"
 )
 
 // Entry describes a cluster provider or an engine to the backends package:
@@ -27,49 +35,79 @@ type Entry struct {
 // BlockDecoder is a tool's own backend block: its name and the type it
 // decodes into.
 type BlockDecoder struct {
-	// New returns a pointer to a new, zero value of the tool's type.
+	// New returns a pointer to a new, zero value of the tool's struct type.
 	New  func() any
 	Name string
 }
 
 // Registry holds the providers, engines and tool blocks a program ships with.
-// The zero value is not usable; call [NewRegistry].
+// The zero value is not usable; call [NewRegistry]. A Registry is safe for
+// concurrent use.
 type Registry struct {
-	providers map[string]Entry
-	engines   map[string]Entry
-	blocks    map[string]BlockDecoder
+	entries map[Kind]map[string]Entry
+	mu      sync.RWMutex
 }
 
 // NewRegistry returns an empty registry.
 func NewRegistry() *Registry {
-	return &Registry{
-		providers: map[string]Entry{},
-		engines:   map[string]Entry{},
-		blocks:    map[string]BlockDecoder{},
-	}
+	return &Registry{entries: map[Kind]map[string]Entry{
+		KindProvider: {},
+		KindEngine:   {},
+		KindBlock:    {},
+	}}
 }
 
-// AddProvider registers a cluster provider. A name already taken is an error.
-func (r *Registry) AddProvider(e Entry) error {
-	_ = e
-	return errNotImplemented
-}
+// AddProvider registers a cluster provider. An empty name, a name already
+// taken, and an Options function that does not return a pointer to a struct
+// are errors.
+func (r *Registry) AddProvider(e Entry) error { return r.add(KindProvider, e) }
 
-// AddEngine registers an engine. A name already taken is an error.
-func (r *Registry) AddEngine(e Entry) error {
-	_ = e
-	return errNotImplemented
-}
+// AddEngine registers an engine, with the same rules as [Registry.AddProvider].
+func (r *Registry) AddEngine(e Entry) error { return r.add(KindEngine, e) }
 
-// AddBlock registers a tool's backend block. A name already taken is an
-// error.
+// AddBlock registers a tool's backend block, with the same rules.
 func (r *Registry) AddBlock(b BlockDecoder) error {
-	_ = b
-	return errNotImplemented
+	if b.New == nil {
+		return fmt.Errorf("block %q: New is nil", b.Name)
+	}
+	return r.add(KindBlock, Entry{Name: b.Name, Options: b.New})
+}
+
+func (r *Registry) add(k Kind, e Entry) error {
+	if e.Name == "" {
+		return fmt.Errorf("%s with no name", k)
+	}
+	if e.Options != nil {
+		v := e.Options()
+		rv := reflect.ValueOf(v)
+		if rv.Kind() != reflect.Pointer || rv.IsNil() || rv.Elem().Kind() != reflect.Struct {
+			return fmt.Errorf("%s %q: options must be a pointer to a struct, not %T", k, e.Name, v)
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.entries[k][e.Name]; ok {
+		return &DuplicateError{Kind: k, Name: e.Name}
+	}
+	r.entries[k][e.Name] = e
+	return nil
+}
+
+func (r *Registry) entry(k Kind, name string) (Entry, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	e, ok := r.entries[k][name]
+	return e, ok
 }
 
 // Names returns the registered names of one kind, sorted.
 func (r *Registry) Names(k Kind) []string {
-	_ = k
-	return nil
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	names := make([]string, 0, len(r.entries[k]))
+	for n := range r.entries[k] {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names
 }

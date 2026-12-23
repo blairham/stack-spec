@@ -8,13 +8,33 @@
 // what runs and is the same for everyone, while backends say where, and
 // differ by person and environment. There is a project-level file beside the
 // stack and a user-level one for personal backends and defaults; the caller
-// passes both paths in, and this package reads nothing else.
+// passes both in, and this package reads nothing else.
+//
+//	default: local
+//	defaults:
+//	  engine: k8s
+//	backends:
+//	  local: { cluster: { provider: kind } }
+//	  dev:
+//	    cluster: { provider: eks, options: { name: dev, region: us-east-1 } }
+//	    vcluster: true
+//	    blocks:
+//	      sometool: { results: ./out }
 //
 // [Resolve] combines, in order of precedence, command-line flags, the chosen
 // backend, project defaults, user defaults and the built-in default, and
 // records which layer set each value. A tool adds its own settings to a
-// backend as a typed, namespaced block (see [Backend.Blocks]).
+// backend as a typed, namespaced block under blocks:, decoded strictly into
+// the type the tool registers ([Registry.AddBlock]).
 package backends
+
+import (
+	"fmt"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/blairham/stack-spec/internal/strictyaml"
+)
 
 // DefaultProvider returns the cluster provider used when no layer names one.
 func DefaultProvider() string { return "kind" }
@@ -22,11 +42,20 @@ func DefaultProvider() string { return "kind" }
 // FileName returns the name of a backends file: backends.yaml.
 func FileName() string { return "backends.yaml" }
 
+// keyVCluster is the vcluster key and flag name.
+const keyVCluster = "vcluster"
+
 // File is one decoded backends.yaml.
 type File struct {
-	Backends map[string]Backend
-	Default  string
+	// Defaults apply under the chosen backend's own values: project
+	// defaults above user defaults.
 	Defaults Backend
+	// Backends are keyed by name.
+	Backends map[string]Backend
+	// Default names the backend used when no flag chooses one.
+	Default string
+	// name is the file's name, for locating problems found later.
+	name string
 }
 
 // Backend is a named choice of cluster, engine and options. Every field is
@@ -55,8 +84,9 @@ type ClusterChoice struct {
 // Options are raw options as they appeared in a file, decoded later against
 // the registered options type of the provider or engine they belong to.
 type Options struct {
-	raw any // the decoded YAML node, unexported so the API does not expose a YAML library
-	loc Location
+	raw  *yaml.Node
+	path string
+	loc  Location
 }
 
 // IsSet reports whether the options were given at all.
@@ -65,17 +95,32 @@ func (o Options) IsSet() bool { return o.raw != nil }
 // Location returns where the options start in the file.
 func (o Options) Location() Location { return o.loc }
 
-// Location is a position in a backends file.
+// Location is a position in a backends file. Line and Column count from
+// one; zero means unknown.
 type Location struct {
 	File   string
 	Line   int
 	Column int
 }
 
+// String formats the location as file:line:column, leaving out what is
+// unknown.
+func (l Location) String() string {
+	switch {
+	case l.Line == 0:
+		return l.File
+	case l.Column == 0:
+		return fmt.Sprintf("%s:%d", l.File, l.Line)
+	default:
+		return fmt.Sprintf("%s:%d:%d", l.File, l.Line, l.Column)
+	}
+}
+
 // Block is a tool's own block in a backend, as it appeared in the file.
 type Block struct {
+	raw  *yaml.Node
 	name string
-	raw  any
+	path string
 	loc  Location
 }
 
@@ -86,7 +131,15 @@ func (b Block) Name() string { return b.name }
 func (b Block) Location() Location { return b.loc }
 
 // Decode decodes the block strictly into out, a pointer to the tool's type.
+// Every key the type does not define is a problem; all of them are returned
+// in one [*ValidationError] of located [*FileError] values.
 func (b Block) Decode(out any) error {
-	_, _ = b.raw, out
-	return errNotImplemented
+	if b.raw == nil {
+		return &ValidationError{Problems: []error{&FileError{
+			Path: b.path, Message: "the block holds nothing to decode", Location: b.loc,
+		}}}
+	}
+	r := strictyaml.NewReader(b.loc.File)
+	r.Decode(b.raw, b.path, out)
+	return fileErrors(r)
 }
