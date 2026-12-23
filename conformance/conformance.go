@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Blair Hamilton
 // SPDX-License-Identifier: Apache-2.0
 
-// Package conformance is the suite an engine, or a cluster provider's
-// backends entry, runs against itself from its own tests. Passing it is what
-// makes swapping one for another behave the same, not merely compile.
+// Package conformance is the suite an engine, or a cluster provider's or
+// engine's backends entry, runs against itself from its own tests. Passing it
+// is what makes swapping one for another behave the same, not merely compile.
 //
 // It checks only what the contract promises: services come up, are reachable
 // at their endpoints, become ready, and respond to scale, restart, kill, logs
@@ -12,15 +12,19 @@
 // order, and the suite does not pretend otherwise.
 //
 //	func TestConformance(t *testing.T) {
+//		sess := newTestCluster(t) // the test owns the cluster and its cleanup
 //		conformance.Engine(t, conformance.EngineHarness{
 //			Driver:  someengine.Driver(),
-//			Session: newTestSession,
+//			Session: func(context.Context) (engine.Session, error) { return sess, nil },
+//			Service: conformance.Service{Image: "example.dev/echo:1", Port: 8080, Exec: []string{"true"}},
 //		})
 //	}
 package conformance
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/blairham/stack-spec/backends"
 	"github.com/blairham/stack-spec/engine"
@@ -30,26 +34,66 @@ import (
 type EngineHarness struct {
 	// Driver makes the engine.
 	Driver engine.Driver
-	// Options are passed to Driver.Open. Nil uses a zero options value.
+	// Options are passed to Driver.Open. Nil uses Driver.Options().
 	Options any
 	// Session returns a session to a cluster the suite may use and change.
-	// The harness owns the cluster and cleans it up, through t.Cleanup.
-	Session func(t *testing.T) engine.Session
+	// The test owns the cluster and cleans it up.
+	Session func(ctx context.Context) (engine.Session, error)
+	// Service is what the suite runs.
+	Service Service
+	// Env names the environment the suite creates. Empty means
+	// "conformance". It must not exist when the suite starts.
+	Env engine.Ref
+	// Timeout bounds each wait for a state. Zero means five minutes.
+	Timeout time.Duration
+	// Poll is how often a wait looks again. Zero means one second.
+	Poll time.Duration
 }
 
-// Engine runs the engine suite as subtests of t.
+// Service is the workload the engine suite runs: an image that listens on a
+// TCP port and stays up.
+type Service struct {
+	// Image is pulled as is; the suite never builds.
+	Image string
+	// Command overrides the image's command when set.
+	Command []string
+	// Exec is a command that exits zero inside the service, for the exec
+	// check. Empty skips that check.
+	Exec []string
+	// Port is the TCP port the service listens on; readiness probes it.
+	Port int
+}
+
+// Engine runs the engine suite as subtests of t, in order, against one
+// environment it brings up and takes down.
 func Engine(t *testing.T, h EngineHarness) {
 	t.Helper()
-	_ = h
-	t.Skip("conformance: the engine suite is not implemented yet")
+	runEngine(stdT{t}, h)
 }
 
 // Entry runs the backends-entry suite for a provider's or engine's
-// [backends.Entry] as subtests of t: its options type decodes strictly,
-// rejects an unknown option, and binds to flags without clashing with the
-// shared ones.
+// [backends.Entry] as subtests of t: it registers, its options are a fresh
+// value each time, they decode strictly from a backends file, an unknown
+// option is refused, and its flags bind without clashing with the shared
+// ones. kind is [backends.KindProvider] or [backends.KindEngine].
 func Entry(t *testing.T, kind backends.Kind, e backends.Entry) {
 	t.Helper()
-	_, _ = kind, e
-	t.Skip("conformance: the entry suite is not implemented yet")
+	runEntry(stdT{t}, kind, e)
+}
+
+// tester is the part of *testing.T the suites use, so the suites' own tests
+// can run them against a recorder and see what they report.
+type tester interface {
+	Helper()
+	Errorf(format string, args ...any)
+	Fatalf(format string, args ...any)
+	Skipf(format string, args ...any)
+	Context() context.Context
+	Run(name string, f func(tester)) bool
+}
+
+type stdT struct{ *testing.T }
+
+func (s stdT) Run(name string, f func(tester)) bool {
+	return s.T.Run(name, func(t *testing.T) { f(stdT{t}) })
 }

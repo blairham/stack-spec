@@ -10,9 +10,11 @@ a cluster provider and an engine at run time, and a conformance suite. Module
 `github.com/blairham/stack-spec`, Go 1.27. It depends on nothing else in its family; everything
 else depends on it.
 
-**Pre-release.** `stack` (the model), `engine` (the contract, its registry and `CheckStack`) and
-`backends` (`backends.yaml`, go-flags binding, precedence and the record) are implemented;
-`conformance` is still a skeleton that skips.
+**Pre-release.** All four packages are implemented: `stack` (the model), `engine` (the
+contract, its registry and `CheckStack`), `backends` (`backends.yaml`, go-flags binding,
+precedence and the record) and `conformance` (the engine and backends-entry suites). No engine
+runs the engine suite yet; its own tests run it against an in-memory fake, once conforming and
+once per fault it must catch. A check of a feature the engine lacks skips, never passes.
 
 ## Quick reference
 
