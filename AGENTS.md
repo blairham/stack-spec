@@ -10,8 +10,8 @@ a cluster provider and an engine at run time, and a conformance suite. Module
 `github.com/blairham/stack-spec`, Go 1.27. It depends on nothing else in its family; everything
 else depends on it.
 
-**Pre-release.** The repository is set up; the code has not landed yet. Until it does, `doc.go`
-is the whole module.
+**Pre-release.** `stack` (the model) is implemented; `engine`, `backends` and `conformance` are
+still stubs that return a not-implemented error.
 
 ## Quick reference
 
@@ -36,6 +36,9 @@ is the whole module.
 - **A block is never silently ignored.** An engine claims its own engine block and refuses, with
   a typed error before anything runs, any block it cannot honor.
 - **Secrets are references, never values.**
+- **The YAML library stays out of the API.** `internal/strictyaml` walks the parsed node tree
+  itself, so every problem is located and reading continues after one; anchors, aliases and merge
+  keys are refused so every tool sees exactly what is written.
 
 ## Conventions
 
