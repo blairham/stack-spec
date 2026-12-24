@@ -20,6 +20,13 @@
 //	    vcluster: true
 //	    blocks:
 //	      sometool: { results: ./out }
+//	  shared:
+//	    cluster: { provider: existing }
+//	    vcluster: { exposure: load-balancer }
+//
+// vcluster: is true, false, or a mapping of the vcluster layer's options,
+// which turns it on; the options are decoded strictly into the type the tool
+// registers ([Registry.AddVCluster]).
 //
 // [Resolve] combines, in order of precedence, command-line flags, the chosen
 // backend, project defaults, user defaults and the built-in default, and
@@ -61,7 +68,8 @@ type File struct {
 // Backend is a named choice of cluster, engine and options. Every field is
 // optional: an unset field falls through to the next layer.
 type Backend struct {
-	// VCluster layers a vcluster on the cluster. Nil means unset.
+	// VCluster layers a vcluster on the cluster. Nil means unset. A
+	// `vcluster:` mapping sets it to true and its keys to VClusterOptions.
 	VCluster *bool
 	// Blocks are tools' own settings, keyed by the tool's block name and
 	// decoded strictly by the [BlockDecoder] the tool registered.
@@ -71,6 +79,9 @@ type Backend struct {
 	Cluster ClusterChoice
 	// EngineOptions are decoded strictly against the engine's options type.
 	EngineOptions Options
+	// VClusterOptions are decoded strictly against the options type given
+	// to [Registry.AddVCluster].
+	VClusterOptions Options
 }
 
 // ClusterChoice chooses a cluster provider and its options.

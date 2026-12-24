@@ -19,6 +19,9 @@ const (
 	KindEngine   Kind = "engine"
 	KindBlock    Kind = "block"
 	KindBackend  Kind = "backend"
+	// KindVCluster is the vcluster layer's options, registered with
+	// [Registry.AddVCluster].
+	KindVCluster Kind = "vcluster"
 )
 
 // Entry describes a cluster provider or an engine to the backends package:
@@ -54,7 +57,19 @@ func NewRegistry() *Registry {
 		KindProvider: {},
 		KindEngine:   {},
 		KindBlock:    {},
+		KindVCluster: {},
 	}}
+}
+
+// AddVCluster registers the options of the vcluster layer, so a backend's
+// `vcluster:` may be a mapping of them as well as true or false. e.Name
+// must be "vcluster". Without it, a mapping is reported as taking no
+// options.
+func (r *Registry) AddVCluster(e Entry) error {
+	if e.Name != keyVCluster {
+		return fmt.Errorf("vcluster options registered as %q, want %q", e.Name, keyVCluster)
+	}
+	return r.add(KindVCluster, e)
 }
 
 // AddProvider registers a cluster provider. An empty name, a name already

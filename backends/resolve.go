@@ -70,6 +70,11 @@ type Resolved struct {
 	Engine          Value[string]
 	EngineOptions   Value[any]
 	VCluster        Value[bool]
+	// VClusterOptions is the vcluster layer's options value (from the
+	// entry given to [Registry.AddVCluster]), filled in from every layer
+	// whose `vcluster:` is a mapping, then the flags. It is set only when
+	// VCluster is true and the options are registered.
+	VClusterOptions Value[any]
 	// Backend is the chosen backend; empty when none was chosen.
 	Backend Value[string]
 }
@@ -154,6 +159,7 @@ func (r *resolver) resolve() (*Resolved, error) {
 	r.out.EngineOptions = r.options(KindEngine, r.out.Engine.Value, "engine", func(b *Backend) (Options, string) {
 		return b.EngineOptions, b.Engine
 	})
+	r.vclusterOptions()
 	r.blocks()
 	if len(r.problems) > 0 {
 		return nil, &ValidationError{Problems: r.problems}
@@ -417,4 +423,25 @@ func (r *resolver) decode(k Kind, name string, raw *yaml.Node, path, file string
 		})
 	}
 	return len(rd.Problems) == 0
+}
+
+// vclusterOptions decodes the vcluster layer's options when the vcluster is
+// on. A `vcluster:` mapping with no options registered is reported, never
+// ignored.
+func (r *resolver) vclusterOptions() {
+	if _, ok := r.reg.entry(KindVCluster, keyVCluster); !ok {
+		for _, l := range r.layers {
+			if o := l.b.VClusterOptions; o.IsSet() {
+				r.problems = append(r.problems, &OptionError{
+					Kind: KindVCluster, Name: keyVCluster, Option: o.path, Location: o.loc, Message: "takes no options",
+				})
+			}
+		}
+		return
+	}
+	if r.out.VCluster.Value {
+		r.out.VClusterOptions = r.options(KindVCluster, keyVCluster, keyVCluster, func(b *Backend) (Options, string) {
+			return b.VClusterOptions, keyVCluster
+		})
+	}
 }

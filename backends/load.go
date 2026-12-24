@@ -97,6 +97,11 @@ func decodeBackend(r *strictyaml.Reader, n *yaml.Node, path string) Backend {
 		"engine":        func(v *yaml.Node, p string) { b.Engine = r.String(v, p) },
 		"engineOptions": func(v *yaml.Node, p string) { b.EngineOptions = options(v, p) },
 		keyVCluster: func(v *yaml.Node, p string) {
+			if v.Kind == yaml.MappingNode {
+				on := true
+				b.VCluster, b.VClusterOptions = &on, options(v, p)
+				return
+			}
 			on := r.Bool(v, p)
 			b.VCluster = &on
 		},
