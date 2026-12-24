@@ -51,7 +51,7 @@ func AddFlags(p *flags.Parser, reg *Registry) (*Flags, error) {
 	for _, name := range []string{"backend", "cluster", "engine", keyVCluster, "no-" + keyVCluster} {
 		taken[name] = "the shared flags"
 	}
-	for _, k := range []Kind{KindProvider, KindEngine} {
+	for _, k := range []Kind{KindProvider, KindEngine, KindVCluster} {
 		f.options[k] = map[string]flagGroup{}
 		for _, name := range reg.Names(k) {
 			e, _ := reg.entry(k, name)
