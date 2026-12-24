@@ -100,6 +100,11 @@ func decodeService(r *strictyaml.Reader, n *yaml.Node, path string) Service {
 					"source":   func(v *yaml.Node, p string) { vol.Source = r.String(v, p) },
 					"target":   func(v *yaml.Node, p string) { vol.Target = r.String(v, p) },
 					"readOnly": func(v *yaml.Node, p string) { vol.ReadOnly = r.Bool(v, p) },
+					"tmpfs": func(v *yaml.Node, p string) {
+						r.Mapping(v, p, map[string]strictyaml.Field{
+							"size": func(v *yaml.Node, p string) { vol.Size = r.String(v, p) },
+						})
+					},
 				})
 				svc.Volumes = append(svc.Volumes, vol)
 			})

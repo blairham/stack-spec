@@ -42,6 +42,8 @@ services:
       - { type: volume, source: data, target: /var/lib/api }
       - { type: bind, source: ./config, target: /etc/api, readOnly: true }
       - { type: tmpfs, target: /tmp }
+      - { type: volume, target: /var/cache/api }
+      - { type: tmpfs, target: /run/api, tmpfs: { size: 64Mi } }
     readiness:
       http: { port: 8080, path: /healthz }
       interval: 5s
@@ -109,6 +111,8 @@ func TestDecodeFull(t *testing.T) {
 			{Type: stack.VolumeNamed, Source: "data", Target: "/var/lib/api"},
 			{Type: stack.VolumeBind, Source: "./config", Target: "/etc/api", ReadOnly: true},
 			{Type: stack.VolumeTemp, Target: "/tmp"},
+			{Type: stack.VolumeNamed, Target: "/var/cache/api"},
+			{Type: stack.VolumeTemp, Target: "/run/api", Size: "64Mi"},
 		},
 		Readiness: &stack.Readiness{
 			HTTP:        &stack.HTTPProbe{Port: "8080", Path: "/healthz"},
