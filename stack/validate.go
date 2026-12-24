@@ -200,6 +200,14 @@ func (v *validator) secrets(svcPath string, svc Service) {
 		if ref.Ref == "" {
 			v.errorf(p+".ref", "is required")
 		}
+		if ref.Mode != nil {
+			switch m := *ref.Mode; {
+			case ref.File == "":
+				v.errorf(p+".mode", "only a secret mounted as a file has a mode")
+			case m < 0 || m > 0o777:
+				v.errorf(p+".mode", "must be permission bits between 0 and 0777, such as 0440")
+			}
+		}
 		if ref.File != "" {
 			if !path.IsAbs(ref.File) {
 				v.errorf(p+".file", "must be an absolute path inside the service")

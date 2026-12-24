@@ -112,6 +112,9 @@ type SecretRef struct {
 	// File mounts the secret as a file at this path instead of an
 	// environment variable. Optional.
 	File string
+	// Mode is a mounted file's permission bits, such as 0o440. Nil means
+	// the engine's default. Only a secret with a File has one.
+	Mode *int
 }
 
 // VolumeType is the kind of a volume.
