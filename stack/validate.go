@@ -221,8 +221,8 @@ func (v *validator) volumes(svcPath string, vols []Volume) {
 		p := fmt.Sprintf("%s.volumes[%d]", svcPath, i)
 		switch vol.Type {
 		case VolumeNamed:
-			if !isVolumeName(vol.Source) {
-				v.errorf(p+".source", "a named volume needs a name of letters, digits, '_', '.' and '-'")
+			if vol.Source != "" && !isVolumeName(vol.Source) {
+				v.errorf(p+".source", "a volume's name is letters, digits, '_', '.' and '-'; leave it out for an anonymous volume")
 			}
 		case VolumeBind:
 			if vol.Source == "" {
@@ -239,6 +239,7 @@ func (v *validator) volumes(svcPath string, vols []Volume) {
 		default:
 			v.errorf(p+".type", "unknown volume type %q; use %q, %q or %q", vol.Type, VolumeNamed, VolumeBind, VolumeTemp)
 		}
+		v.volumeSize(p, vol)
 		switch {
 		case vol.Target == "" || !path.IsAbs(vol.Target):
 			v.errorf(p+".target", "must be an absolute path inside the service")
@@ -371,6 +372,19 @@ func (v *validator) probePort(p, port string, ports []Port) {
 		}
 	}
 	v.errorf(p, "no port named %q in this service", port)
+}
+
+func (v *validator) volumeSize(p string, vol Volume) {
+	if vol.Size == "" {
+		return
+	}
+	if vol.Type != VolumeTemp {
+		v.errorf(p+".tmpfs.size", "only a %s volume has a size", VolumeTemp)
+		return
+	}
+	if q, ok := v.quantity(p+".tmpfs.size", vol.Size); ok && q.Sign() <= 0 {
+		v.errorf(p+".tmpfs.size", "must be more than zero")
+	}
 }
 
 func (v *validator) resources(p string, r *Resources) {

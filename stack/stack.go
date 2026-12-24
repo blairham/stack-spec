@@ -119,11 +119,14 @@ type VolumeType string
 
 // The volume types.
 const (
-	// VolumeNamed is storage that outlives the service, named by Source.
+	// VolumeNamed is storage named by Source, which outlives the service.
+	// With no Source it is anonymous: disk scratch that lives as long as
+	// the service.
 	VolumeNamed VolumeType = "volume"
 	// VolumeBind is a path under the stack's root, named by Source.
 	VolumeBind VolumeType = "bind"
-	// VolumeTemp is scratch storage that lives as long as the service.
+	// VolumeTemp is scratch storage in memory that lives as long as the
+	// service.
 	VolumeTemp VolumeType = "tmpfs"
 )
 
@@ -131,9 +134,14 @@ const (
 type Volume struct {
 	Type VolumeType
 	// Source is the volume's name, or the bind path relative to the root.
+	// Empty for a tmpfs volume and for an anonymous one.
 	Source string
 	// Target is the mount path inside the service.
 	Target string
+	// Size is the most a tmpfs volume may hold, as a quantity such as
+	// "64Mi". Empty means the engine's default. Only a tmpfs volume has
+	// one. Written as tmpfs.size, as compose files write it.
+	Size string
 	// ReadOnly mounts the volume read-only.
 	ReadOnly bool
 }
