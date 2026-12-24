@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/blairham/stack-spec/compare/v0.1.0...v0.2.0) (2026-12-24)
+
+
+### Added
+
+* **backends:** let vcluster: carry the vcluster layer's options ([#10](https://github.com/blairham/stack-spec/issues/10)) ([d36054c](https://github.com/blairham/stack-spec/commit/d36054cd327e18fcec4bd56f6705441f84873c37))
+
 ## [0.1.0](https://github.com/blairham/stack-spec/compare/v0.0.0...v0.1.0) (2026-12-24)
 
 
