@@ -38,6 +38,7 @@ services:
     secrets:
       DB_PASSWORD: { ref: db-password, key: password }
       tls: { ref: api-tls, file: /etc/tls/cert.pem }
+      tls-key: { ref: api-tls, key: tls.key, file: /etc/tls/key.pem, mode: 0440 }
     volumes:
       - { type: volume, source: data, target: /var/lib/api }
       - { type: bind, source: ./config, target: /etc/api, readOnly: true }
@@ -106,6 +107,7 @@ func TestDecodeFull(t *testing.T) {
 		Secrets: map[string]stack.SecretRef{
 			"DB_PASSWORD": {Ref: "db-password", Key: "password"},
 			"tls":         {Ref: "api-tls", File: "/etc/tls/cert.pem"},
+			"tls-key":     {Ref: "api-tls", Key: "tls.key", File: "/etc/tls/key.pem", Mode: intp(0o440)},
 		},
 		Volumes: []stack.Volume{
 			{Type: stack.VolumeNamed, Source: "data", Target: "/var/lib/api"},

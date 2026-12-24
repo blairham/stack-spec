@@ -48,6 +48,8 @@ func TestValidateRejects(t *testing.T) {
 		{name: "host port taken", services: "a: {image: x, ports: [{container: 80, host: 8080}]}\n  b: {image: x, ports: [{container: 81, host: 8080}]}", path: "services.b.ports[0].host", want: "already taken by services.a.ports[0]"},
 		{name: "env name", services: "web: {image: x, environment: {1BAD: v}}", path: "services.web.environment.1BAD", want: "not a valid environment variable"},
 		{name: "secret ref", services: "web: {image: x, secrets: {TOKEN: {key: k}}}", path: "services.web.secrets.TOKEN.ref", want: "is required"},
+		{name: "secret mode no file", services: "web: {image: x, secrets: {TOKEN: {ref: r, mode: 0400}}}", path: "services.web.secrets.TOKEN.mode", want: "only a secret mounted as a file"},
+		{name: "secret mode range", services: "web: {image: x, secrets: {tls: {ref: r, file: /k.pem, mode: 01000}}}", path: "services.web.secrets.tls.mode", want: "permission bits"},
 		{name: "secret file relative", services: "web: {image: x, secrets: {tls: {ref: r, file: cert.pem}}}", path: "services.web.secrets.tls.file", want: "absolute"},
 		{name: "secret env name", services: "web: {image: x, secrets: {tls-cert: {ref: r}}}", path: "services.web.secrets.tls-cert", want: "set file to mount"},
 		{name: "secret and env", services: "web: {image: x, environment: {TOKEN: v}, secrets: {TOKEN: {ref: r}}}", path: "services.web.secrets.TOKEN", want: "both as a secret and in environment"},

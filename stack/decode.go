@@ -87,6 +87,7 @@ func decodeService(r *strictyaml.Reader, n *yaml.Node, path string) Service {
 					"ref":  func(v *yaml.Node, p string) { ref.Ref = r.String(v, p) },
 					"key":  func(v *yaml.Node, p string) { ref.Key = r.String(v, p) },
 					"file": func(v *yaml.Node, p string) { ref.File = r.String(v, p) },
+					"mode": func(v *yaml.Node, p string) { m := r.Int(v, p); ref.Mode = &m },
 				})
 				svc.Secrets[key] = ref
 			})
