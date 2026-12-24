@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0](https://github.com/blairham/stack-spec/compare/v0.0.0...v0.1.0) (2026-12-24)
+
+
+### Added
+
+* **stack:** a mode for a secret mounted as a file ([#8](https://github.com/blairham/stack-spec/issues/8)) ([cb039e6](https://github.com/blairham/stack-spec/commit/cb039e6057ed4cc1dfdb4cd0bc0abf6b675befc0))
+* **stack:** anonymous volumes and a size for tmpfs volumes ([#7](https://github.com/blairham/stack-spec/issues/7)) ([d0536a8](https://github.com/blairham/stack-spec/commit/d0536a8905b3ba051a9572d8d2fe5cc7e6ae0393))
+
 ## 0.0.0 (2026-12-23)
 
 
