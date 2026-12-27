@@ -11,7 +11,7 @@ a cluster provider and an engine at run time, and a conformance suite. Module
 else depends on it.
 
 **Pre-release.** All four packages are implemented: `stack` (the model), `engine` (the
-contract, its registry and `CheckStack`), `backends` (`backends.yaml`, go-flags binding,
+contract, its registry and `CheckStack`), `backends` (`backends.yaml`, go-flags binding, `--set` and environment overrides,
 precedence and the record) and `conformance` (the engine and backends-entry suites). No engine
 runs the engine suite yet; its own tests run it against an in-memory fake, once conforming and
 once per fault it must catch. A check of a feature the engine lacks skips, never passes.

@@ -23,6 +23,8 @@ const (
 	ErrNoFS Error = "backends: nil file system"
 	// ErrNoRegistry means [Resolve] or [AddFlags] was given a nil registry.
 	ErrNoRegistry Error = "backends: nil registry"
+	// ErrNoResolved means [Override] was given a nil resolved backend.
+	ErrNoResolved Error = "backends: nil resolved backend"
 )
 
 // FileError is a problem at a place in a backends file.

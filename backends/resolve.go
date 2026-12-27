@@ -18,8 +18,10 @@ type Layer string
 // The layers, from highest precedence to lowest.
 const (
 	// LayerRecord is how an existing environment was made ([Input.Record]).
-	LayerRecord          Layer = "record"
-	LayerFlag            Layer = "flag"
+	LayerRecord Layer = "record"
+	LayerFlag   Layer = "flag"
+	// LayerEnv is overrides a tool took from its environment ([Override]).
+	LayerEnv             Layer = "environment"
 	LayerBackend         Layer = "backend"
 	LayerProjectDefaults Layer = "project defaults"
 	LayerUserDefaults    Layer = "user defaults"
@@ -28,7 +30,7 @@ const (
 
 // Layers returns the layers in precedence order, highest first.
 func Layers() []Layer {
-	return []Layer{LayerRecord, LayerFlag, LayerBackend, LayerProjectDefaults, LayerUserDefaults, LayerBuiltIn}
+	return []Layer{LayerRecord, LayerFlag, LayerEnv, LayerBackend, LayerProjectDefaults, LayerUserDefaults, LayerBuiltIn}
 }
 
 // Input is everything [Resolve] combines. Every field is optional.
@@ -344,7 +346,7 @@ func (r *resolver) options(k Kind, name, prefix string, get func(*Backend) (Opti
 		}
 		if v == nil {
 			r.problems = append(r.problems, &OptionError{
-				Kind: k, Name: name, Option: opts.path, Location: opts.loc, Message: "takes no options",
+				Kind: k, Name: name, Option: opts.path, Location: opts.loc, Message: msgNoOptions,
 			})
 			continue
 		}
@@ -433,7 +435,7 @@ func (r *resolver) vclusterOptions() {
 		for _, l := range r.layers {
 			if o := l.b.VClusterOptions; o.IsSet() {
 				r.problems = append(r.problems, &OptionError{
-					Kind: KindVCluster, Name: keyVCluster, Option: o.path, Location: o.loc, Message: "takes no options",
+					Kind: KindVCluster, Name: keyVCluster, Option: o.path, Location: o.loc, Message: msgNoOptions,
 				})
 			}
 		}
