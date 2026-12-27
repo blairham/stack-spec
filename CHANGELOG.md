@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/blairham/stack-spec/compare/v0.2.0...v0.3.0) (2026-12-27)
+
+
+### Added
+
+* **backends:** --set and environment overrides of a resolved backend ([#15](https://github.com/blairham/stack-spec/issues/15)) ([2f16e74](https://github.com/blairham/stack-spec/commit/2f16e7467f01a8e47cf0fb9d16b82716abc9e3cb)), closes [#14](https://github.com/blairham/stack-spec/issues/14)
+
 ## [0.2.0](https://github.com/blairham/stack-spec/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 
