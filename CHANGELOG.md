@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/blairham/stack-spec/compare/v0.7.0...v0.8.0) (2026-12-28)
+
+
+### Added
+
+* **engine:** a driver says its session kinds before an engine is opened ([#43](https://github.com/blairham/stack-spec/issues/43)) ([bcbb385](https://github.com/blairham/stack-spec/commit/bcbb385254316815540a24c99ea964121571b189))
+
 ## [0.7.0](https://github.com/blairham/stack-spec/compare/v0.6.0...v0.7.0) (2026-12-28)
 
 
