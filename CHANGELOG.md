@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/blairham/stack-spec/compare/v0.6.0...v0.7.0) (2026-12-28)
+
+
+### Added
+
+* **plugin:** engine plugin protocol ([#40](https://github.com/blairham/stack-spec/issues/40)) ([4ca3b0c](https://github.com/blairham/stack-spec/commit/4ca3b0c6828139a2c984331491879bf518c93a44))
+
 ## [0.6.0](https://github.com/blairham/stack-spec/compare/v0.5.0...v0.6.0) (2026-12-28)
 
 
