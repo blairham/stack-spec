@@ -7,8 +7,11 @@
 //
 // It checks only what the contract promises: services come up, are reachable
 // at their endpoints, become ready, and respond to scale, restart, kill, logs
-// and exec. A check whose feature the engine does not offer is skipped, never
-// passed. Engines genuinely differ in restart policy, rollout and update
+// and exec, and Check refuses before anything runs: a block it does not
+// claim, a feature it lacks, and a session of a kind it does not run on (the
+// suite hands it a stub of each such kind). The harness's session must be a
+// kind the engine runs on. A check whose feature the engine does not offer is
+// skipped, never passed. Engines genuinely differ in restart policy, rollout and update
 // order, and the suite does not pretend otherwise.
 //
 //	func TestConformance(t *testing.T) {
