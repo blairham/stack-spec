@@ -59,13 +59,114 @@ type Service struct {
 	// is set; when both are, Build produces Image.
 	Image string
 	// Entrypoint replaces the image's entrypoint when set.
-	Entrypoint []string
+	Entrypoint *Command
 	// Command replaces the image's command when set.
-	Command []string
+	Command *Command
+	// FSGroup is a group every process of the service, its init steps and
+	// its sidecars joins, and that owns its mounted volumes and files, so an
+	// image that runs as a non-root user can write its storage. Nil means
+	// none.
+	FSGroup *int
 	// Ports are the ports the service listens on.
 	Ports []Port
 	// Volumes are mounted into the service.
 	Volumes []Volume
+	// Files are written into the service, its init steps and its sidecars,
+	// in the order listed.
+	Files []File
+	// Init are steps run to completion, in order, before the service
+	// starts. Each mounts the service's volumes, files and secrets.
+	Init []Container
+	// Sidecars run beside the service: they start and stop with it, share
+	// its network (the service reaches a sidecar on localhost, and the
+	// reverse) and get its files and secrets.
+	Sidecars []Container
+}
+
+// Command is a command written as a shell string or as an argument list.
+// Exactly one of Shell and Args is set.
+type Command struct {
+	// Shell is a command line run through /bin/sh -c.
+	Shell string
+	// Args is an argument list run without a shell. An empty, non-nil list
+	// clears what the image sets.
+	Args []string
+}
+
+// ShellCommand returns a command that runs line through /bin/sh -c.
+func ShellCommand(line string) *Command { return &Command{Shell: line} }
+
+// ArgsCommand returns a command that runs args without a shell.
+func ArgsCommand(args ...string) *Command {
+	if args == nil {
+		args = []string{}
+	}
+	return &Command{Args: args}
+}
+
+// Argv returns the argument list the process runs: a shell string goes
+// through /bin/sh -c, so "a && b" is the shell's operator and never an
+// argument. A nil command returns nil.
+func (c *Command) Argv() []string {
+	switch {
+	case c == nil:
+		return nil
+	case c.Shell != "":
+		return []string{"/bin/sh", "-c", c.Shell}
+	case c.Args == nil:
+		return []string{}
+	}
+	return c.Args
+}
+
+// File is a file written into a service from the stack: a configuration
+// file the image reads from a fixed path. Its content is taken as written.
+type File struct {
+	// Mode is the file's permission bits, such as 0o444. Nil means the
+	// engine's default.
+	Mode *int
+	// Path is where the file appears, an absolute path.
+	Path string
+	// Content is the file's content. After [Load] it holds what Source
+	// named.
+	Content string
+	// Source is a file under the stack's root whose content the file
+	// takes. [Load] reads it into Content and clears it; at most one of
+	// Content and Source is written.
+	Source string
+}
+
+// MaxFileSize is the most one file's content may hold. An engine may hold
+// a service's files to less.
+const MaxFileSize = 1 << 20
+
+// Container is an init step or a sidecar of a service.
+type Container struct {
+	// Environment holds values set over the service's environment: a key
+	// the service also sets takes this value instead.
+	Environment map[string]string
+	// Readiness says when a sidecar is ready; the service is ready only
+	// once every sidecar that has one is. Never set for an init step.
+	Readiness *Readiness
+	// Resources are the container's requests and limits.
+	Resources *Resources
+	// Entrypoint replaces the image's entrypoint when set.
+	Entrypoint *Command
+	// Command replaces the image's command when set.
+	Command *Command
+	// Name names it among the service's init steps and sidecars.
+	Name string
+	// Image is the image it runs. Empty means the service's image, built
+	// the same way when the service has a build.
+	Image string
+	// Ports are a sidecar's own ports, reached at the service's address.
+	// Never set for an init step.
+	Ports []Port
+	// Files are written into this container only, beside the service's.
+	Files []File
+	// OwnEnvironment gives the container only its own Environment, not
+	// the service's environment and secrets.
+	OwnEnvironment bool
 }
 
 // Build describes how to build a service's image.

@@ -48,7 +48,7 @@ choose a cluster and an engine at run time, and a conformance suite that holds e
 
 | Part | What it is | Package |
 |---|---|---|
-| the service model | `stack.yaml` (and `stack.local.yaml`): services with an image or build, command, ports, environment, secrets as references, volumes, dependencies, readiness, resources and replicas, plus typed engine blocks such as `kubernetes:` and `compose:` | `stack` |
+| the service model | `stack.yaml` (and `stack.local.yaml`): services with an image or build, command (an argument list or a shell string), ports, environment, secrets as references, volumes, files, init steps, sidecars, fsGroup, dependencies, readiness, resources and replicas, plus typed engine blocks such as `kubernetes:` and `compose:` | `stack` |
 | the engine contract | the Go interface every engine implements: up, down, status, describe, endpoints, and operations on running services, with typed capabilities, errors and progress events | `engine` |
 | backends | `backends.yaml`: named choices of cluster provider, engine and options, with flag binding and a record of which layer set each value | `backends` |
 | conformance | a test suite engines and providers run against themselves | `conformance` |

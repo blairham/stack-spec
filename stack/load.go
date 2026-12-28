@@ -6,8 +6,12 @@ package stack
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"maps"
+	"path"
+	"slices"
 	"strings"
 )
 
@@ -82,11 +86,80 @@ func Load(ctx context.Context, opts LoadOptions) (*Stack, error) {
 			merged = merge(merged, s)
 		}
 	}
+	if len(all.Problems) == 0 {
+		all.Problems = readSources(opts.Root, merged)
+	}
 	if len(all.Problems) > 0 {
 		all.sort()
 		return nil, &all
 	}
 	return merged, nil
+}
+
+// readSources reads every file's Source under root into its Content and
+// clears Source, returning a located problem for each it cannot read.
+func readSources(root fs.FS, s *Stack) []Problem {
+	var problems []Problem
+	read := func(p string, files []File) {
+		for i := range files {
+			f := &files[i]
+			if f.Source == "" {
+				continue
+			}
+			fp := fmt.Sprintf("%s[%d].source", p, i)
+			problem := func(msg string) {
+				problems = append(problems, Problem{Path: fp, Message: msg, Location: s.locate(fp)})
+			}
+			if msg := relPathProblem(f.Source); msg != "" {
+				problem(msg)
+				continue
+			}
+			data, err := readCapped(root, path.Clean(f.Source))
+			if err != nil {
+				problem(err.Error())
+				continue
+			}
+			f.Content, f.Source = string(data), ""
+		}
+	}
+	for _, name := range sortedKeys(s.Services) {
+		svc := s.Services[name]
+		p := "services." + name
+		svc.Files = slices.Clone(svc.Files)
+		read(p+".files", svc.Files)
+		for _, list := range []struct {
+			cs  *[]Container
+			key string
+		}{{key: keyInit, cs: &svc.Init}, {key: keySidecars, cs: &svc.Sidecars}} {
+			*list.cs = slices.Clone(*list.cs)
+			for i := range *list.cs {
+				c := &(*list.cs)[i]
+				c.Files = slices.Clone(c.Files)
+				read(fmt.Sprintf("%s.%s[%d].files", p, list.key, i), c.Files)
+			}
+		}
+		s.Services[name] = svc
+	}
+	return problems
+}
+
+// readCapped reads a file of at most [MaxFileSize] bytes.
+func readCapped(root fs.FS, name string) ([]byte, error) {
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s: %w", name, errors.Unwrap(err))
+	}
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s: %w", name, err)
+	}
+	if len(data) > MaxFileSize {
+		return nil, fmt.Errorf("%s is larger than %d bytes", name, MaxFileSize)
+	}
+	return data, nil
 }
 
 // merge returns base with over applied, as [Load] documents. Neither input
@@ -136,10 +209,14 @@ func mergeService(b, o Service) Service {
 	out := b
 	setIf(&out.Image, o.Image)
 	setPtr(&out.Build, o.Build)
-	setSlice(&out.Entrypoint, o.Entrypoint)
-	setSlice(&out.Command, o.Command)
+	setPtr(&out.Entrypoint, o.Entrypoint)
+	setPtr(&out.Command, o.Command)
+	setPtr(&out.FSGroup, o.FSGroup)
 	setSlice(&out.Ports, o.Ports)
 	setSlice(&out.Volumes, o.Volumes)
+	setSlice(&out.Files, o.Files)
+	setSlice(&out.Init, o.Init)
+	setSlice(&out.Sidecars, o.Sidecars)
 	setPtr(&out.Readiness, o.Readiness)
 	setPtr(&out.Resources, o.Resources)
 	setPtr(&out.Replicas, o.Replicas)

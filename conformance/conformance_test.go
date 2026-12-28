@@ -105,7 +105,7 @@ type fakeEngine struct {
 }
 
 type fakeEnv struct {
-	image    string
+	web      stack.Service
 	replicas int
 }
 
@@ -117,8 +117,9 @@ func (d fakeDriver) Open(any) (engine.Engine, error) { return d.eng, nil }
 
 func allFeatures() []engine.Feature {
 	return []engine.Feature{
-		engine.FeatureExec, engine.FeatureKill, engine.FeatureLogs,
-		engine.FeatureReadiness, engine.FeatureRestart, engine.FeatureScale,
+		engine.FeatureExec, engine.FeatureFiles, engine.FeatureFSGroup, engine.FeatureInit,
+		engine.FeatureKill, engine.FeatureLogs, engine.FeatureReadiness, engine.FeatureRestart,
+		engine.FeatureScale, engine.FeatureSidecars, engine.FeatureVolumes,
 	}
 }
 
@@ -166,7 +167,7 @@ func (f *fakeEngine) Up(
 	if f.fault != "events" && opts.Events != nil {
 		opts.Events.Event(engine.Event{Phase: engine.PhaseDone, Time: time.Unix(0, 0)})
 	}
-	f.envs[ref] = &fakeEnv{replicas: 1, image: s.Services[webService].Image}
+	f.envs[ref] = &fakeEnv{replicas: 1, web: s.Services[webService]}
 	return &engine.Environment{Ref: ref, Engine: f.name, Cluster: sess.Cluster()}, nil
 }
 
@@ -266,15 +267,86 @@ func (f *fakeEngine) Exec(
 	_ context.Context,
 	_ engine.Session,
 	svc engine.ServiceRef,
-	_ engine.ExecRequest,
+	req engine.ExecRequest,
 ) (*engine.ExecResult, error) {
-	if _, err := f.env(svc); err != nil {
+	e, err := f.env(svc)
+	if err != nil {
 		return nil, err
 	}
 	if f.fault == "exec" {
 		return &engine.ExecResult{ExitCode: 1}, nil
 	}
+	if slices.Equal(req.Command, []string{"true"}) {
+		return &engine.ExecResult{}, nil
+	}
+	out, ok := f.answer(e.web, req.Command)
+	if !ok {
+		return &engine.ExecResult{ExitCode: 1}, nil
+	}
+	if req.Stdout != nil {
+		_, _ = io.WriteString(req.Stdout, out)
+	}
 	return &engine.ExecResult{}, nil
+}
+
+// answer is what the model checks' commands print in a container that runs
+// web as the model says, broken in one way when a model fault is set.
+func (f *fakeEngine) answer(web stack.Service, argv []string) (string, bool) {
+	file := func(p string) (stack.File, bool) {
+		i := slices.IndexFunc(web.Files, func(fl stack.File) bool { return fl.Path == p })
+		if i < 0 || f.fault == "files" {
+			return stack.File{}, false
+		}
+		return web.Files[i], true
+	}
+	switch cmd := strings.Join(argv, " "); {
+	case cmd == "cat "+shellMarker:
+		// A shell string run as one argument, not through /bin/sh -c,
+		// never starts.
+		if web.Command == nil || web.Command.Shell == "" || f.fault == "shell" {
+			return "", false
+		}
+		return shellOK + "\n", true
+	case cmd == "cat "+initOrder:
+		var out []string
+		for _, c := range web.Init {
+			out = append(out, c.Name)
+		}
+		if f.fault == "init-order" {
+			slices.Reverse(out)
+		}
+		if len(out) == 0 {
+			return "", false
+		}
+		return strings.Join(out, "\n") + "\n", true
+	case cmd == "id -G":
+		if web.FSGroup == nil || f.fault == "fsgroup" {
+			return "0\n", true
+		}
+		return fmt.Sprintf("0 %d\n", *web.FSGroup), true
+	case strings.HasPrefix(cmd, "cat "):
+		fl, ok := file(strings.TrimPrefix(cmd, "cat "))
+		return fl.Content, ok
+	case strings.HasPrefix(cmd, "stat -L -c %a "):
+		fl, ok := file(strings.TrimPrefix(cmd, "stat -L -c %a "))
+		if !ok || fl.Mode == nil {
+			return "", false
+		}
+		return fmt.Sprintf("%o\n", *fl.Mode), true
+	case strings.HasPrefix(cmd, "stat -L -c %g "):
+		_, ok := file(strings.TrimPrefix(cmd, "stat -L -c %g "))
+		if !ok || web.FSGroup == nil {
+			return "0\n", ok
+		}
+		return fmt.Sprintf("%d\n", *web.FSGroup), true
+	case cmd == "probe":
+		// A sidecar listening on 8080, on the service's network.
+		listens := slices.ContainsFunc(web.Sidecars, func(c stack.Container) bool {
+			return slices.ContainsFunc(c.Ports, func(p stack.Port) bool { return p.Container == 8080 })
+		})
+		return "", listens && f.fault != "sidecar-network"
+	}
+	return "", false
 }
 
 func (f *fakeEngine) Ready(_ context.Context, _ engine.Session, svc engine.ServiceRef) (bool, error) {
@@ -301,7 +373,10 @@ func harness(eng *fakeEngine) EngineHarness {
 	return EngineHarness{
 		Driver:  fakeDriver{eng: eng},
 		Session: func(context.Context) (engine.Session, error) { return fakeSession{}, nil },
-		Service: Service{Image: "example.dev/echo:1", Port: 8080, Exec: []string{"true"}},
+		Service: Service{
+			Image: "example.dev/echo:1", Port: 8080, Exec: []string{"true"},
+			Shell: true, Probe: []string{"probe"},
+		},
 		Timeout: 50 * time.Millisecond,
 		Poll:    time.Millisecond,
 	}
@@ -319,8 +394,8 @@ func TestEngineSuitePassesAConformingEngine(t *testing.T) {
 			t.Errorf("%s = %s", name, res)
 		}
 	}
-	if len(results) != 17 {
-		t.Errorf("ran %d checks, want 17: %v", len(results), results)
+	if len(results) != 24 {
+		t.Errorf("ran %d checks, want 24: %v", len(results), results)
 	}
 }
 
@@ -364,9 +439,15 @@ func TestEngineSuiteCatchesFaults(t *testing.T) {
 		"endpoints":  {"Endpoints"},
 		"scale":      {"Scale"},
 		"kill":       {"Kill"},
-		"exec":       {"Exec"},
+		"exec":       {"Exec", "FSGroup", "Files", "Init", "ShellCommand", "Sidecars"},
 		"down":       {"Down"},
 		"down-twice": {"Down"},
+		// The model faults: each breaks one field of the model.
+		"shell":           {"ShellCommand"},
+		"files":           {"FSGroup", "Files"},
+		"fsgroup":         {"FSGroup"},
+		"init-order":      {"Init"},
+		"sidecar-network": {"Sidecars"},
 	} {
 		t.Run(fault, func(t *testing.T) {
 			results := outcomes(t, func(r tester) { runEngine(r, harness(newFake(fault))) })
@@ -386,7 +467,10 @@ func TestEngineSuiteSkipsWhatAnEngineLacks(t *testing.T) {
 	if got := failures(results); len(got) != 0 {
 		t.Fatalf("failed %v: %v", got, results)
 	}
-	for _, name := range []string{"Scale", "Restart", "Kill", "Logs", "Exec"} {
+	for _, name := range []string{
+		"Scale", "Restart", "Kill", "Logs", "Exec",
+		"ModelUp", "ShellCommand", "Files", "FSGroup", "Init", "Sidecars", "ModelDown",
+	} {
 		if !strings.HasPrefix(results[name], "skip") {
 			t.Errorf("%s = %s, want skipped", name, results[name])
 		}

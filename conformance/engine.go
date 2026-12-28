@@ -24,6 +24,8 @@ type engineSuite struct {
 	s       *stack.Stack
 	h       EngineHarness
 	running bool
+	// model is true while the model checks' environment is up.
+	model bool
 }
 
 func runEngine(t tester, h EngineHarness) {
@@ -81,9 +83,24 @@ func runEngine(t tester, h EngineHarness) {
 		{name: "Logs", f: es.logs},
 		{name: "Exec", f: es.exec},
 		{name: "Down", f: es.down},
+		{name: "ModelUp", f: es.modelUp},
+		{name: "ShellCommand", f: es.shellCommand},
+		{name: "Files", f: es.files},
+		{name: "FSGroup", f: es.fsGroup},
+		{name: "Init", f: es.initSteps},
+		{name: "Sidecars", f: es.sidecars},
+		{name: "ModelDown", f: es.modelDown},
 	} {
 		t.Run(c.name, c.f)
 	}
+}
+
+// harnessCommand is the harness's command as the model writes one.
+func harnessCommand(svc Service) *stack.Command {
+	if svc.Command == nil {
+		return nil
+	}
+	return stack.ArgsCommand(svc.Command...)
 }
 
 // es0Stack is the stack the suite runs: one service with readiness.
@@ -93,7 +110,7 @@ func es0Stack(svc Service) *stack.Stack {
 		Services: map[string]stack.Service{
 			webService: {
 				Image:     svc.Image,
-				Command:   svc.Command,
+				Command:   harnessCommand(svc),
 				Ports:     []stack.Port{{Name: "main", Container: svc.Port}},
 				Readiness: &stack.Readiness{TCP: &stack.TCPProbe{Port: strconv.Itoa(svc.Port)}},
 			},
@@ -154,6 +171,7 @@ func (es *engineSuite) capabilities(t tester) {
 	known := []engine.Feature{
 		engine.FeatureBuild, engine.FeatureExec, engine.FeatureHostPorts, engine.FeatureKill, engine.FeatureLogs,
 		engine.FeatureReadiness, engine.FeatureRestart, engine.FeatureScale, engine.FeatureSecrets, engine.FeatureVolumes,
+		engine.FeatureFiles, engine.FeatureInit, engine.FeatureSidecars, engine.FeatureFSGroup,
 	}
 	for _, f := range c.Features {
 		if !slices.Contains(known, f) {
@@ -217,6 +235,15 @@ func (es *engineSuite) checkFeature(t tester) {
 	case !caps.Has(engine.FeatureScale):
 		two := 2
 		missing, svc.Replicas = engine.FeatureScale, &two
+	case !caps.Has(engine.FeatureFiles):
+		missing, svc.Files = engine.FeatureFiles, []stack.File{{Path: "/conformance/file.txt", Content: "x"}}
+	case !caps.Has(engine.FeatureInit):
+		missing, svc.Init = engine.FeatureInit, []stack.Container{{Name: "first", Command: stack.ShellCommand("true")}}
+	case !caps.Has(engine.FeatureSidecars):
+		missing, svc.Sidecars = engine.FeatureSidecars, []stack.Container{{Name: "side"}}
+	case !caps.Has(engine.FeatureFSGroup):
+		group := 4321
+		missing, svc.FSGroup = engine.FeatureFSGroup, &group
 	default:
 		t.Skipf("engine %q offers every feature a stack can need", es.eng.Name())
 		return

@@ -25,6 +25,16 @@ const (
 	FeatureHostPorts Feature = "host-ports"
 	// FeatureReadiness runs readiness probes and waits on them.
 	FeatureReadiness Feature = "readiness"
+	// FeatureFiles writes a service's files into it.
+	FeatureFiles Feature = "files"
+	// FeatureInit runs a service's init steps, in order, before it starts.
+	FeatureInit Feature = "init"
+	// FeatureSidecars runs a service's sidecars beside it, sharing its
+	// lifecycle and its network.
+	FeatureSidecars Feature = "sidecars"
+	// FeatureFSGroup runs a service's processes in its fsGroup and gives
+	// that group its volumes and files.
+	FeatureFSGroup Feature = "fs-group"
 	// FeatureScale runs more than one replica, and changes the count.
 	FeatureScale   Feature = "scale"
 	FeatureRestart Feature = "restart"
@@ -60,9 +70,16 @@ func (c Capabilities) Claims(k stack.BlockKind) bool {
 //   - volumes when it has volumes,
 //   - secrets when it has secrets,
 //   - host-ports when a port asks for a host port,
-//   - readiness when it declares readiness or waits on another service
-//     being ready,
-//   - scale when it asks for more than one replica.
+//   - readiness when it or a sidecar declares readiness, or it waits on
+//     another service being ready,
+//   - scale when it asks for more than one replica,
+//   - files when it or an init step or sidecar has files,
+//   - init when it has init steps,
+//   - sidecars when it has sidecars,
+//   - fs-group when it sets fsGroup.
+//
+// A shell-string command needs no feature: every engine runs it through
+// /bin/sh -c, so an image without /bin/sh fails when it starts.
 func Required(s *stack.Stack) Capabilities {
 	var c Capabilities
 	for k := range s.Blocks {
@@ -100,11 +117,28 @@ func serviceNeeds(svc stack.Service) []Feature {
 	for _, d := range svc.DependsOn {
 		waitsReady = waitsReady || d.Condition == stack.Ready
 	}
-	if svc.Readiness != nil || waitsReady {
+	sidecarReady := slices.ContainsFunc(svc.Sidecars, func(c stack.Container) bool { return c.Readiness != nil })
+	if svc.Readiness != nil || waitsReady || sidecarReady {
 		out = append(out, FeatureReadiness)
 	}
 	if svc.Replicas != nil && *svc.Replicas > 1 {
 		out = append(out, FeatureScale)
+	}
+	hasFiles := len(svc.Files) > 0
+	for _, c := range slices.Concat(svc.Init, svc.Sidecars) {
+		hasFiles = hasFiles || len(c.Files) > 0
+	}
+	if hasFiles {
+		out = append(out, FeatureFiles)
+	}
+	if len(svc.Init) > 0 {
+		out = append(out, FeatureInit)
+	}
+	if len(svc.Sidecars) > 0 {
+		out = append(out, FeatureSidecars)
+	}
+	if svc.FSGroup != nil {
+		out = append(out, FeatureFSGroup)
 	}
 	return out
 }

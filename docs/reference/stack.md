@@ -35,6 +35,18 @@ services:
       startPeriod: 10s
     resources: { cpuRequest: 250m, cpuLimit: "1.5", memoryRequest: 128Mi, memoryLimit: 512Mi }
     replicas: 2
+    fsGroup: 1000
+    files:
+      - { path: /etc/api/app.conf, content: "listen 8080\n", mode: 0o444 }
+      - { path: /etc/api/ca.pem, source: certs/ca.pem }
+    init:
+      - { name: migrate, command: "api migrate up && api seed" }
+    sidecars:
+      - name: proxy
+        image: example.dev/proxy:1
+        command: [proxy, --upstream, "127.0.0.1:8080"]
+        ports: [9090]
+        readiness: { tcp: { port: 9090 } }
   db:
     image: postgres:17
     readiness:
@@ -47,7 +59,7 @@ services:
 |---|---|
 | `image` | The image to run. At least one of `image` and `build` is set; when both are, `build` produces `image`. |
 | `build` | `context` (relative to the stack's root), `dockerfile` (relative to the context; default `Dockerfile`), `target`, `args`. |
-| `entrypoint`, `command` | Replace the image's entrypoint and command. Argument lists. |
+| `entrypoint`, `command` | Replace the image's entrypoint and command. A list runs as written; a string is a shell command line, run as `/bin/sh -c "<string>"`, so the image needs `/bin/sh`. `[]` clears what the image sets. |
 | `environment` | Plain environment values. Secret values never go here. |
 | `secrets` | An environment variable or file mapped to a secret **reference**: `ref`, and optionally `key` (one key of a multi-key secret), `file` (mount as a file at this absolute path) and `mode` (its permission bits). The model never holds a value. |
 | `ports` | A port number, or `name`, `container`, `host` (zero means the engine picks one or exposes none) and `protocol` (`tcp` or `udp`, default `tcp`). |
@@ -56,6 +68,17 @@ services:
 | `readiness` | Exactly one of `http` (`port` number or name, `path`), `tcp` (`port`) or `exec` (a command; exit zero is ready), plus `interval`, `timeout`, `retries`, `startPeriod`. |
 | `resources` | `cpuRequest`, `cpuLimit`, `memoryRequest`, `memoryLimit`, in Kubernetes quantity notation. |
 | `replicas` | The number of copies; default one, never negative. |
+| `fsGroup` | A group every process of the service, its init steps and sidecars joins, and that owns its volumes and files, so an image that runs as a non-root user can write its storage. |
+| `files` | Files written into the service, its init steps and sidecars: `path` (absolute), exactly one of `content` and `source` (a file under the root, read by `stack.Load`, at most 1 MiB), and `mode` (permission bits; default the engine's). |
+| `init` | Steps run to completion, in order, before the service starts. Each mounts the service's volumes, files and secrets. Fields as for `sidecars`, without `ports` and `readiness`. |
+| `sidecars` | Containers that start and stop with the service and share its network: the service reaches a sidecar on `127.0.0.1`, and a sidecar's `ports` cannot repeat the service's. Each has a `name` (unique among the service's init steps and sidecars, and not the service's), `image` (default the service's, built the same way), `entrypoint`, `command`, `environment` (set over the service's), `ownEnvironment` (only its own environment, not the service's environment and secrets), `ports` (no `host`), `readiness` (the service is ready once its sidecars with readiness are), `resources` and `files` (its own, beside the service's). |
+
+### What an engine does with a field it cannot honor
+
+`files`, `init`, `sidecars` and `fsGroup` are engine features (`files`, `init`, `sidecars`,
+`fs-group`). An engine that lacks one refuses the stack in `Check`, before anything runs, with a
+`*engine.CapabilityError` naming the feature and the service; it never ignores the field. A
+shell-string command needs no feature.
 
 ## Engine blocks
 

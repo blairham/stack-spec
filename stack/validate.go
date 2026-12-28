@@ -41,13 +41,14 @@ func (v *validator) errorf(p, format string, args ...any) {
 	v.problems = append(v.problems, Problem{
 		Path:     p,
 		Message:  fmt.Sprintf(format, args...),
-		Location: v.locate(p),
+		Location: v.s.locate(p),
 	})
 }
 
-func (v *validator) locate(p string) Location {
+// locate returns where p, or its nearest located parent, was written.
+func (s *Stack) locate(p string) Location {
 	for {
-		if loc, ok := v.s.locs[p]; ok {
+		if loc, ok := s.locs[p]; ok {
 			return loc
 		}
 		if p == "" {
@@ -120,6 +121,152 @@ func (v *validator) service(name string, svc Service, hostPorts map[string]strin
 	if svc.Replicas != nil && *svc.Replicas < 0 {
 		v.errorf(p+".replicas", "cannot be negative")
 	}
+	v.command(p+".entrypoint", svc.Entrypoint)
+	v.command(p+".command", svc.Command)
+	if svc.FSGroup != nil && *svc.FSGroup < 0 {
+		v.errorf(p+".fsGroup", "cannot be negative")
+	}
+	paths := v.files(p+".files", svc.Files, nil)
+	v.containers(p, name, svc, paths)
+}
+
+// command checks that a command is a shell line or a list, not both.
+func (v *validator) command(p string, c *Command) {
+	if c != nil && c.Shell != "" && c.Args != nil {
+		v.errorf(p, "is a shell command line or an argument list, not both")
+	}
+	if c != nil && c.Shell != "" && strings.TrimFunc(c.Shell, isSpace) == "" {
+		v.errorf(p, "a shell command cannot be blank")
+	}
+}
+
+// files checks a list of files and returns the paths it holds. Paths the
+// service's own files take are in taken, so a container's file cannot
+// write over one.
+func (v *validator) files(p string, files []File, taken map[string]string) map[string]string {
+	seen := map[string]string{}
+	for i, f := range files {
+		fp := fmt.Sprintf("%s[%d]", p, i)
+		clean := path.Clean(f.Path)
+		switch {
+		case f.Path == "" || !path.IsAbs(f.Path):
+			v.errorf(fp+".path", "must be an absolute path inside the service")
+		case clean == "/":
+			v.errorf(fp+".path", "must name a file, not /")
+		case seen[clean] != "":
+			v.errorf(fp+".path", "%s is already written by %s", f.Path, seen[clean])
+		case taken[clean] != "":
+			v.errorf(fp+".path", "%s is already written by %s", f.Path, taken[clean])
+		default:
+			seen[clean] = fp
+		}
+		if f.Content != "" && f.Source != "" {
+			v.errorf(fp, "needs exactly one of content and source")
+		}
+		if f.Source != "" {
+			if msg := relPathProblem(f.Source); msg != "" {
+				v.errorf(fp+".source", "%s", msg)
+			}
+		}
+		if len(f.Content) > MaxFileSize {
+			v.errorf(fp+".content", "is larger than %d bytes", MaxFileSize)
+		}
+		if f.Mode != nil && (*f.Mode < 0 || *f.Mode > 0o777) {
+			v.errorf(fp+".mode", "must be permission bits between 0 and 0777, such as 0444")
+		}
+	}
+	return seen
+}
+
+// containers checks a service's init steps and sidecars. Names are unique
+// among both and differ from the service's; a sidecar shares the service's
+// network, so its ports cannot repeat the service's or another sidecar's.
+func (v *validator) containers(svcPath, svcName string, svc Service, files map[string]string) {
+	names := map[string]string{svcName: svcPath}
+	ports := map[string]string{}
+	for i, port := range svc.Ports {
+		ports[portKey(port)] = fmt.Sprintf("%s.ports[%d]", svcPath, i)
+	}
+	for i, c := range svc.Init {
+		p := fmt.Sprintf("%s.%s[%d]", svcPath, keyInit, i)
+		v.container(p, svcPath, c, names, files)
+		if len(c.Ports) > 0 {
+			v.errorf(p+".ports", "an init step has no ports")
+		}
+		if c.Readiness != nil {
+			v.errorf(p+".readiness", "an init step has no readiness: it is done when it exits")
+		}
+	}
+	for i, c := range svc.Sidecars {
+		p := fmt.Sprintf("%s.%s[%d]", svcPath, keySidecars, i)
+		v.container(p, svcPath, c, names, files)
+		v.sidecarPorts(p, c.Ports, ports)
+		if c.Readiness != nil {
+			v.readiness(p+".readiness", Service{Readiness: c.Readiness, Ports: c.Ports})
+		}
+	}
+}
+
+// The keys of a service's init steps and sidecars.
+const (
+	keyInit     = "init"
+	keySidecars = "sidecars"
+)
+
+// container checks what init steps and sidecars share. names maps each
+// name taken so far to where; the service's own maps to svcPath.
+func (v *validator) container(p, svcPath string, c Container, names, files map[string]string) {
+	switch {
+	case !isDNSLabel(c.Name):
+		v.errorf(p+".name", "%q is not a valid name: lowercase letters, digits and '-', at most 63", c.Name)
+	case names[c.Name] == svcPath:
+		v.errorf(p+".name", "%q is the service's own name", c.Name)
+	case names[c.Name] != "":
+		v.errorf(p+".name", "%q is already used by %s", c.Name, names[c.Name])
+	default:
+		names[c.Name] = p
+	}
+	if c.Image != "" && strings.ContainsFunc(c.Image, isSpace) {
+		v.errorf(p+".image", "an image reference cannot contain whitespace")
+	}
+	v.command(p+".entrypoint", c.Entrypoint)
+	v.command(p+".command", c.Command)
+	for _, k := range sortedKeys(c.Environment) {
+		if !isEnvName(k) {
+			v.errorf(p+".environment."+k, "%q is not a valid environment variable name", k)
+		}
+	}
+	if c.Resources != nil {
+		v.resources(p+".resources", c.Resources)
+	}
+	v.files(p+".files", c.Files, files)
+}
+
+// sidecarPorts checks a sidecar's ports against those already taken on the
+// service's network, and records its own there.
+func (v *validator) sidecarPorts(p string, ports []Port, taken map[string]string) {
+	v.ports(p, ports, map[string]string{})
+	local := map[string]bool{}
+	for j, port := range ports {
+		pp := fmt.Sprintf("%s.ports[%d]", p, j)
+		if port.Host != 0 {
+			v.errorf(pp+".host", "a sidecar's port is reached at the service's address; it has no host port")
+		}
+		key := portKey(port)
+		if other := taken[key]; other != "" && !local[key] {
+			v.errorf(pp, "port %s is already taken by %s, which shares this network", key, other)
+		}
+		local[key] = true
+		taken[key] = pp
+	}
+}
+
+func portKey(p Port) string {
+	proto := p.Protocol
+	if proto == "" {
+		proto = TCP
+	}
+	return fmt.Sprintf("%d/%s", p.Container, proto)
 }
 
 func (v *validator) build(p string, b *Build) {

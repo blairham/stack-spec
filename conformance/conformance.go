@@ -7,7 +7,9 @@
 //
 // It checks only what the contract promises: services come up, are reachable
 // at their endpoints, become ready, and respond to scale, restart, kill, logs
-// and exec, and Check refuses before anything runs: a block it does not
+// and exec; with a shell in the image, shell-string commands, files, fsGroup,
+// init steps in order and sidecars on the service's network do what the
+// model says; and Check refuses before anything runs: a block it does not
 // claim, a feature it lacks, and a session of a kind it does not run on (the
 // suite hands it a stub of each such kind). The harness's session must be a
 // kind the engine runs on. A check whose feature the engine does not offer is
@@ -65,6 +67,17 @@ type Service struct {
 	Exec []string
 	// Port is the TCP port the service listens on; readiness probes it.
 	Port int
+	// Shell says the image has a POSIX /bin/sh with cat, id, sleep and
+	// stat (busybox's will do). It turns on the checks of the model's
+	// shell commands, files, fsGroup, init steps and sidecars, which run
+	// in a second environment and read their evidence through exec.
+	Shell bool
+	// Probe is a command, run in the same image, that exits zero once
+	// something listens on Port at 127.0.0.1, such as
+	// ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]. The
+	// sidecar check runs the service as a sidecar and probes it from the
+	// main container. Empty skips that check.
+	Probe []string
 }
 
 // Engine runs the engine suite as subtests of t, in order, against one
