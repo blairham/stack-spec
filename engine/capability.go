@@ -39,6 +39,9 @@ type Capabilities struct {
 	Features []Feature
 	// Blocks are the engine block kinds it claims and honors, sorted.
 	Blocks []stack.BlockKind
+	// Sessions are the session kinds it runs on. Empty means
+	// [SessionKubernetes] alone; see [Capabilities.Accepts].
+	Sessions []SessionKind
 }
 
 // Has reports whether f is among the features.

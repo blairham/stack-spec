@@ -36,6 +36,13 @@ type Entry struct {
 	// flags by [AddFlags]. Nil means no options.
 	Options func() any
 	Name    string
+	// Session is, for a provider, the kind of session it makes. Empty
+	// means [SessionKubernetes].
+	Session SessionKind
+	// Sessions are, for an engine, the kinds of session it runs on. Empty
+	// means [SessionKubernetes] alone. An engine that does not run on
+	// Kubernetes needs no cluster: in a backend ([Resolve]).
+	Sessions []SessionKind
 }
 
 // BlockDecoder is a tool's own backend block: its name and the type it

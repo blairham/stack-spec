@@ -6,6 +6,7 @@ package conformance
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 
 	flags "github.com/jessevdk/go-flags"
@@ -49,13 +50,21 @@ func runEntry(t tester, kind backends.Kind, e backends.Entry) {
 }
 
 // registry returns a registry holding the entry and a peer of the other
-// kind that takes no options.
+// kind that takes no options and matches the entry's session kind.
 func (es *entrySuite) registry() (*backends.Registry, error) {
 	reg := backends.NewRegistry()
 	if es.kind == backends.KindProvider {
-		return reg, errors.Join(reg.AddProvider(es.e), reg.AddEngine(backends.Entry{Name: peerEngine}))
+		peer := backends.Entry{Name: peerEngine}
+		if es.e.Session != "" {
+			peer.Sessions = []backends.SessionKind{es.e.Session}
+		}
+		return reg, errors.Join(reg.AddProvider(es.e), reg.AddEngine(peer))
 	}
-	return reg, errors.Join(reg.AddEngine(es.e), reg.AddProvider(backends.Entry{Name: peerProvider}))
+	peer := backends.Entry{Name: peerProvider}
+	if len(es.e.Sessions) > 0 && !slices.Contains(es.e.Sessions, backends.SessionKubernetes) {
+		peer.Session = es.e.Sessions[0]
+	}
+	return reg, errors.Join(reg.AddEngine(es.e), reg.AddProvider(peer))
 }
 
 // resolve resolves a backends file whose one backend chooses the entry and

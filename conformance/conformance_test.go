@@ -382,6 +382,20 @@ func TestEntrySuite(t *testing.T) {
 			entry: backends.Entry{Name: "good", Options: func() any { return &entryOptions{Image: "x"} }},
 		},
 		"engine without options": {kind: backends.KindEngine, entry: backends.Entry{Name: "plain"}},
+		"docker provider": {
+			kind: backends.KindProvider,
+			entry: backends.Entry{
+				Name: "dock", Session: backends.SessionDocker,
+				Options: func() any { return &entryOptions{} },
+			},
+		},
+		"docker engine": {
+			kind: backends.KindEngine,
+			entry: backends.Entry{
+				Name: "dock", Sessions: []backends.SessionKind{backends.SessionDocker},
+				Options: func() any { return &entryOptions{} },
+			},
+		},
 		"shared options value": {
 			kind:  backends.KindProvider,
 			entry: backends.Entry{Name: "shared", Options: func() any { return shared }},

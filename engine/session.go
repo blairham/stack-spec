@@ -9,12 +9,16 @@ import "context"
 // opens it, through whatever cluster provider it uses, and closes it; an
 // engine only uses it. This package defines the least an engine needs so it
 // does not depend on any cluster library.
+//
+// A session has a kind ([KindOf]): a Kubernetes cluster unless it is a
+// [KindedSession] that says otherwise, such as a [DockerSession].
 type Session interface {
-	// Cluster identifies the cluster.
+	// Cluster identifies the cluster, or for a docker session the runtime.
 	Cluster() Cluster
 	// Kubeconfig returns a kubeconfig for the cluster, scoped to one context.
 	// It is the engine's only way in; the engine never reads a kubeconfig
-	// from disk or the environment.
+	// from disk or the environment. A session that is not a Kubernetes one
+	// returns [ErrNotKubernetes].
 	Kubeconfig(ctx context.Context) ([]byte, error)
 }
 
