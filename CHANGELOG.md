@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/blairham/stack-spec/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+
+### Added
+
+* **conformance:** check that an engine refuses a session of a kind it does not accept ([#27](https://github.com/blairham/stack-spec/issues/27)) ([7bd1c5b](https://github.com/blairham/stack-spec/commit/7bd1c5bea6ae7713c1342060afea46230c6ddb70))
+
 ## [0.4.0](https://github.com/blairham/stack-spec/compare/v0.3.0...v0.4.0) (2026-12-28)
 
 
