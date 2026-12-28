@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.0](https://github.com/blairham/stack-spec/compare/v0.8.0...v0.9.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **stack:** Service.Command and Service.Entrypoint are *stack.Command instead of []string (use stack.ArgsCommand or stack.ShellCommand, and Argv). Stack files are unchanged: a list still reads as before.
+
+### Added
+
+* **stack:** files, init steps, sidecars, fsGroup and shell-string commands in the model ([#46](https://github.com/blairham/stack-spec/issues/46)) ([7c00ba8](https://github.com/blairham/stack-spec/commit/7c00ba8135b2401e24f20a579f7cf4309cab9e5a)), closes [#45](https://github.com/blairham/stack-spec/issues/45)
+
 ## [0.8.0](https://github.com/blairham/stack-spec/compare/v0.7.0...v0.8.0) (2026-12-28)
 
 
