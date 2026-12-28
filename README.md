@@ -52,6 +52,7 @@ choose a cluster and an engine at run time, and a conformance suite that holds e
 | the engine contract | the Go interface every engine implements: up, down, status, describe, endpoints, and operations on running services, with typed capabilities, errors and progress events | `engine` |
 | backends | `backends.yaml`: named choices of cluster provider, engine and options, with flag binding and a record of which layer set each value | `backends` |
 | conformance | a test suite engines and providers run against themselves | `conformance` |
+| engine plugins | the `stack-engine` plugin protocol: serve an engine as a plugin binary (`stack/engine/<name>`) and dial one from a tool; its own module | `plugin` |
 
 Decoding is strict: an unknown field is an error, and every problem in a stack or a backends file
 is reported at once, located by file, line and column.
@@ -110,6 +111,7 @@ directory or home directory. Callers pass everything in.
 | [Getting started](docs/getting-started.md) | load a stack and resolve a backend with a small Go program |
 | [The stack file](docs/reference/stack.md) | every field of `stack.yaml`, and how files merge |
 | [Backends and tool conventions](docs/reference/backends.md) | `backends.yaml`, precedence, `--set` and `<TOOL>_SET`, plugin versions |
+| [Engine plugins](docs/reference/engine-plugins.md) | the `stack-engine` protocol: writing, publishing and hosting an engine plugin |
 | [Go reference](https://pkg.go.dev/github.com/blairham/stack-spec) | the package documentation |
 
 ### Known gaps

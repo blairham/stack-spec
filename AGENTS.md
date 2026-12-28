@@ -10,6 +10,14 @@ a cluster provider and an engine at run time, and a conformance suite. Module
 `github.com/blairham/stack-spec`, Go 1.27. It depends on nothing else in its family; everything
 else depends on it.
 
+A second module, `plugin` (`github.com/blairham/stack-spec/plugin`, tags `plugin/vX.Y.Z`), is the
+engine plugin protocol: the `stack-engine` family, gRPC `stackspec.engine.v1.Engine` (generated into
+`plugin/enginev1` from `plugin/proto`), `serve.Engine` and `dial.Engine`. It imports plugin-registry
+and gRPC, which is why it is its own module. Its `go.mod` replaces stack-spec with `../`, so it
+builds against this tree; its `require` must still name a released stack-spec that has what it uses,
+since consumers ignore the replace. `make build` and `make test` run in both modules (`MODULES`).
+Its dial tests launch the test binary as a real plugin and run the conformance suite over the wire.
+
 **Pre-release.** All four packages are implemented: `stack` (the model), `engine` (the
 contract, its registry and `CheckStack`), `backends` (`backends.yaml`, go-flags binding, `--set` and environment overrides,
 precedence and the record) and `conformance` (the engine and backends-entry suites). No engine
