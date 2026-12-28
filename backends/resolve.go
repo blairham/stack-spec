@@ -62,7 +62,8 @@ type Resolved struct {
 	// [BlockDecoder.New] returned, filled in from every layer.
 	Blocks map[string]any
 	// OptionLayers says which layer set each option, keyed
-	// "cluster.<key>", "engine.<key>" or "blocks.<name>.<key>".
+	// "cluster.<key>", "engine.<key>", "vcluster.<key>", "addons.<name>.<key>"
+	// or "blocks.<name>.<key>".
 	OptionLayers map[string]Layer
 	Provider     Value[string]
 	// ProviderOptions is the provider's options value (from [Entry.Options]),
@@ -79,6 +80,9 @@ type Resolved struct {
 	VClusterOptions Value[any]
 	// Backend is the chosen backend; empty when none was chosen.
 	Backend Value[string]
+	// Addons are the add-ons to install, in order: the lowest layer that
+	// listed each decides its place, and --addon appends. Empty when none.
+	Addons []AddonValue
 }
 
 // Record is how an environment was made. A tool keeps it with the
@@ -163,6 +167,7 @@ func (r *resolver) resolve() (*Resolved, error) {
 	})
 	r.vclusterOptions()
 	r.blocks()
+	r.addons()
 	if len(r.problems) > 0 {
 		return nil, &ValidationError{Problems: r.problems}
 	}

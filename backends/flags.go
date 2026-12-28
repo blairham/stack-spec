@@ -23,6 +23,10 @@ type Flags struct {
 	Engine     string `long:"engine"      value-name:"NAME"     description:"engine"`
 	VCluster   bool   `long:"vcluster"                          description:"layer a vcluster on the cluster"`
 	NoVCluster bool   `long:"no-vcluster"                       description:"do not layer a vcluster"`
+	// Addons and NoAddons add and remove add-ons above every file. Naming
+	// one add-on in both is a [*FlagConflictError].
+	Addons   []string `long:"addon"    value-name:"NAME" description:"install an add-on (repeatable)"`
+	NoAddons []string `long:"no-addon" value-name:"NAME" description:"do not install an add-on (repeatable)"`
 }
 
 type flagGroup struct {
@@ -48,7 +52,7 @@ func AddFlags(p *flags.Parser, reg *Registry) (*Flags, error) {
 		return nil, err
 	}
 	taken := map[string]string{}
-	for _, name := range []string{"backend", "cluster", "engine", keyVCluster, "no-" + keyVCluster} {
+	for _, name := range []string{"backend", "cluster", "engine", keyVCluster, "no-" + keyVCluster, "addon", "no-addon"} {
 		taken[name] = "the shared flags"
 	}
 	for _, k := range []Kind{KindProvider, KindEngine, KindVCluster} {

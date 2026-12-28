@@ -18,6 +18,9 @@
 //	  dev:
 //	    cluster: { provider: eks, options: { name: dev, region: us-east-1 } }
 //	    vcluster: true
+//	    addons:
+//	      - name: metrics
+//	        options: { retention: 2d }
 //	    blocks:
 //	      sometool: { results: ./out }
 //	  shared:
@@ -27,6 +30,12 @@
 // vcluster: is true, false, or a mapping of the vcluster layer's options,
 // which turns it on; the options are decoded strictly into the type the tool
 // registers ([Registry.AddVCluster]).
+//
+// addons: is a list of add-ons to install on the cluster, each a name, its
+// options (decoded strictly into the type the tool registers,
+// [Registry.AddAddon]) and enabled, which defaults to true. Lists layer
+// rather than replace: lower layers come first, a higher layer naming the
+// same add-on merges its options in place, and enabled: false removes it.
 //
 // [Resolve] combines, in order of precedence, command-line flags, the chosen
 // backend, project defaults, user defaults and the built-in default, and
@@ -82,6 +91,9 @@ type Backend struct {
 	// VClusterOptions are decoded strictly against the options type given
 	// to [Registry.AddVCluster].
 	VClusterOptions Options
+	// Addons are the add-ons this layer adds or removes, in order. Nil means
+	// the layer says nothing about add-ons.
+	Addons []AddonEntry
 }
 
 // ClusterChoice chooses a cluster provider and its options.
