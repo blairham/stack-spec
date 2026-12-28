@@ -52,8 +52,10 @@ func (e *OverrideError) Error() string {
 // Precedence is flag over environment over files: sets win over everything,
 // env wins over the files but never over an option a flag set, whether by
 // --set or by its own flag ([AddFlags]). The library never reads the
-// environment: env holds assignments the tool took from it, by whatever
-// variable names the tool documents. [Resolved.OptionLayers] and each value's
+// environment: env holds assignments the tool took from it. By convention
+// a tool reads one variable, <TOOL>_SET (its name upper-cased, '-' as
+// '_'), holding ';'-separated assignments, and passes each non-empty one
+// here; the README shows how. [Resolved.OptionLayers] and each value's
 // Layer report [LayerEnv] or [LayerFlag] for what was overridden.
 //
 // Overrides change options, never the provider, engine, vcluster or backend
