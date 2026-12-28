@@ -78,6 +78,9 @@ type Resolved struct {
 	// whose `vcluster:` is a mapping, then the flags. It is set only when
 	// VCluster is true and the options are registered.
 	VClusterOptions Value[any]
+	// Session is the kind of session the provider makes, with the
+	// provider's layer; unset when the provider is unknown.
+	Session Value[SessionKind]
 	// Backend is the chosen backend; empty when none was chosen.
 	Backend Value[string]
 	// Addons are the add-ons to install, in order: the lowest layer that
@@ -123,6 +126,13 @@ type layer struct {
 // registered). The backend is chosen by --backend, else the project file's
 // default, else the user file's.
 //
+// Providers make sessions of a kind and engines run on kinds
+// ([Entry.Session], [Entry.Sessions]); both default to Kubernetes. For an
+// engine that does not run on Kubernetes, the built-in provider is the one
+// registered provider making a kind it accepts, so its backend needs no
+// cluster:. A provider whose sessions the engine, the vcluster layer or an
+// add-on cannot use is a [*SessionKindError] naming both sides.
+//
 // Options and tool blocks merge key by key across layers. A layer's options
 // name their provider or engine in the same block ([Decode] refuses them
 // otherwise) and apply only when that is the chosen one, so a default for one
@@ -162,6 +172,9 @@ func (r *resolver) resolve() (*Resolved, error) {
 	r.chooseBackend()
 	r.chooseProvider()
 	r.chooseEngine()
+	if r.out.Provider.Value == "" {
+		r.defaultProvider()
+	}
 	r.chooseVCluster()
 	r.out.ProviderOptions = r.options(KindProvider, r.out.Provider.Value, "cluster", func(b *Backend) (Options, string) {
 		return b.Cluster.Options, b.Cluster.Provider
@@ -172,6 +185,7 @@ func (r *resolver) resolve() (*Resolved, error) {
 	r.vclusterOptions()
 	r.blocks()
 	r.addons()
+	r.checkSessions()
 	r.plugins()
 	if len(r.problems) > 0 {
 		return nil, &ValidationError{Problems: r.problems}
@@ -284,9 +298,17 @@ func (r *resolver) chooseProvider() {
 	}
 	v, ok := r.pick(rec, r.fl.Cluster, func(b *Backend) string { return b.Cluster.Provider })
 	if !ok {
-		v = Value[string]{Value: DefaultProvider(), Layer: LayerBuiltIn}
+		// The default depends on the engine: defaultProvider picks it
+		// once the engine is chosen.
+		return
 	}
 	r.out.Provider = v
+	r.checkProvider()
+}
+
+// checkProvider reports a chosen provider that is not registered.
+func (r *resolver) checkProvider() {
+	v := r.out.Provider
 	if _, ok := r.reg.entry(KindProvider, v.Value); !ok {
 		r.problems = append(r.problems, &UnknownError{
 			Kind: KindProvider, Name: v.Value, Layer: v.Layer, Known: r.reg.Names(KindProvider),

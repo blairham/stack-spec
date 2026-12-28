@@ -24,6 +24,9 @@ const (
 	ErrWrongCluster Error = "engine: environment belongs to another cluster"
 	// ErrNilDriver means [Registry.Register] was given a nil driver.
 	ErrNilDriver Error = "engine: nil driver"
+	// ErrNotKubernetes is what a session of a kind other than
+	// [SessionKubernetes] returns from Kubeconfig.
+	ErrNotKubernetes Error = "engine: the session is not a Kubernetes cluster"
 	// ErrNoName means a driver's Name is empty.
 	ErrNoName Error = "engine: driver has no name"
 )
