@@ -48,6 +48,7 @@ func Decode(name string, data []byte) (*File, error) {
 	if root := r.Parse(data); root != nil {
 		r.Mapping(root, "", map[string]strictyaml.Field{
 			"default":  func(v *yaml.Node, p string) { f.Default = r.String(v, p) },
+			"plugins":  func(v *yaml.Node, p string) { f.Plugins = decodePlugins(r, v, p) },
 			"defaults": func(v *yaml.Node, p string) { f.Defaults = decodeBackend(r, v, p) },
 			"backends": func(v *yaml.Node, p string) {
 				f.Backends = map[string]Backend{}
