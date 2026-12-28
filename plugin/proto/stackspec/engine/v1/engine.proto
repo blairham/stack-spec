@@ -1,0 +1,276 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+// The wire protocol of engine plugins, protocol 1 of the stack-engine
+// family. A host launches the plugin, asks for its driver, opens an engine
+// with options and then calls the engine.Engine and engine.Services
+// operations on it. Within protocol 1 messages only gain fields.
+//
+// The stack travels as a stack file (stack.Encode), not as Go types, and a
+// session as plain data: the kubeconfig the host's session minted for this
+// call, or the Docker endpoint. Typed errors travel as an Error detail on
+// the call's status.
+syntax = "proto3";
+
+package stackspec.engine.v1;
+
+option go_package = "github.com/blairham/stack-spec/plugin/enginev1";
+
+service Engine {
+  // Driver says what the plugin is: its name and the schema of its options.
+  rpc Driver(DriverRequest) returns (DriverInfo);
+  // Open opens an engine with options, decoded strictly by the plugin.
+  rpc Open(OpenRequest) returns (OpenReply);
+  rpc Check(CheckRequest) returns (Empty);
+  // Up streams progress events, then one message carrying the environment.
+  rpc Up(UpRequest) returns (stream Progress);
+  // Down streams progress events and ends when the environment is gone.
+  rpc Down(DownRequest) returns (stream Progress);
+  rpc Status(EnvRequest) returns (StatusReply);
+  rpc Describe(EnvRequest) returns (DescribeReply);
+  rpc Endpoints(EnvRequest) returns (EndpointList);
+  rpc Scale(ScaleRequest) returns (Empty);
+  rpc Restart(ServiceRequest) returns (Empty);
+  rpc Kill(KillRequest) returns (Empty);
+  // Logs streams the service's output.
+  rpc Logs(LogsRequest) returns (stream Chunk);
+  // Exec takes the request first, then standard input; it streams output
+  // and ends with the exit code.
+  rpc Exec(stream ExecInput) returns (stream ExecOutput);
+  rpc Ready(ServiceRequest) returns (ReadyReply);
+}
+
+message Empty {}
+
+message DriverRequest {}
+
+message DriverInfo {
+  string name = 1;
+  // options_schema is the JSON schema of the driver's options; empty when
+  // it takes none.
+  bytes options_schema = 2;
+}
+
+message OpenRequest {
+  bytes options_yaml = 1;
+}
+
+message OpenReply {
+  // id names the opened engine in later calls.
+  string id = 1;
+  string name = 2;
+  Capabilities capabilities = 3;
+}
+
+message Capabilities {
+  repeated string features = 1;
+  repeated string blocks = 2;
+  repeated string sessions = 3;
+}
+
+message Cluster {
+  string provider = 1;
+  string name = 2;
+  string id = 3;
+}
+
+message DockerEndpoint {
+  string host = 1;
+  // tls is set for a TLS endpoint; ca may be empty (the system roots).
+  bool tls = 2;
+  bytes ca = 3;
+  bytes cert = 4;
+  bytes key = 5;
+}
+
+// Session is the host's session as data, minted for one call.
+message Session {
+  // kind is "kubernetes" or "docker".
+  string kind = 1;
+  Cluster cluster = 2;
+  // kubeconfig is set for a kubernetes session.
+  bytes kubeconfig = 3;
+  // kubeconfig_error is why the session gave no kubeconfig; the plugin
+  // returns it from Kubeconfig.
+  Error kubeconfig_error = 4;
+  // docker is set for a docker session.
+  DockerEndpoint docker = 5;
+  Error docker_error = 6;
+}
+
+message Ref {
+  string name = 1;
+  string owner = 2;
+}
+
+message ServiceRef {
+  Ref env = 1;
+  string service = 2;
+}
+
+message CheckRequest {
+  string id = 1;
+  bytes stack_yaml = 2;
+  Session session = 3;
+}
+
+message UpRequest {
+  string id = 1;
+  bytes stack_yaml = 2;
+  Session session = 3;
+  Ref ref = 4;
+}
+
+message DownRequest {
+  string id = 1;
+  Session session = 2;
+  Ref ref = 3;
+  bool keep_volumes = 4;
+}
+
+message Event {
+  // time is Unix nanoseconds; zero when the engine set none.
+  int64 time = 1;
+  string phase = 2;
+  string service = 3;
+  string message = 4;
+}
+
+message Progress {
+  oneof kind {
+    Event event = 1;
+    Environment environment = 2;
+  }
+}
+
+message Port {
+  string name = 1;
+  string protocol = 2;
+  int64 container = 3;
+  int64 host = 4;
+}
+
+message Endpoint {
+  string service = 1;
+  string url = 2;
+  Port port = 3;
+}
+
+message EndpointList {
+  repeated Endpoint endpoints = 1;
+}
+
+message Environment {
+  Ref ref = 1;
+  string engine = 2;
+  Cluster cluster = 3;
+  repeated Endpoint endpoints = 4;
+}
+
+message EnvRequest {
+  string id = 1;
+  Session session = 2;
+  Ref ref = 3;
+}
+
+message ServiceStatus {
+  string name = 1;
+  string state = 2;
+  string message = 3;
+  int64 replicas = 4;
+  int64 ready = 5;
+}
+
+message StatusReply {
+  Ref ref = 1;
+  repeated ServiceStatus services = 2;
+}
+
+message ServiceDescription {
+  string name = 1;
+  repeated string objects = 2;
+}
+
+message DescribeReply {
+  Ref ref = 1;
+  repeated ServiceDescription services = 2;
+}
+
+message ServiceRequest {
+  string id = 1;
+  Session session = 2;
+  ServiceRef service = 3;
+}
+
+message ScaleRequest {
+  string id = 1;
+  Session session = 2;
+  ServiceRef service = 3;
+  int64 replicas = 4;
+}
+
+// Replica selects one replica by index; absent means all (or any).
+message Replica {
+  int64 index = 1;
+}
+
+message KillRequest {
+  string id = 1;
+  Session session = 2;
+  ServiceRef service = 3;
+  Replica replica = 4;
+}
+
+message LogsRequest {
+  string id = 1;
+  Session session = 2;
+  ServiceRef service = 3;
+  Replica replica = 4;
+  int64 tail = 5;
+  bool follow = 6;
+}
+
+message Chunk {
+  bytes data = 1;
+}
+
+message ExecRequest {
+  string id = 1;
+  Session session = 2;
+  ServiceRef service = 3;
+  Replica replica = 4;
+  repeated string command = 5;
+  // stdin says the host sends standard input; without it the command reads
+  // an empty one.
+  bool stdin = 6;
+}
+
+message ExecInput {
+  oneof kind {
+    // request is the first message, and only the first.
+    ExecRequest request = 1;
+    bytes stdin = 2;
+    // stdin_closed ends standard input.
+    bool stdin_closed = 3;
+  }
+}
+
+message ExecOutput {
+  oneof kind {
+    bytes stdout = 1;
+    bytes stderr = 2;
+    // exit_code is the last message.
+    int64 exit_code = 3;
+  }
+}
+
+message ReadyReply {
+  bool ready = 1;
+}
+
+// Error is a typed error: its kind, and the error's fields as JSON.
+message Error {
+  string kind = 1;
+  bytes json = 2;
+  string message = 3;
+}
