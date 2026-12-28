@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0](https://github.com/blairham/stack-spec/compare/v0.3.0...v0.4.0) (2026-12-28)
+
+
+### Added
+
+* **backends:** addons: lists in backends and defaults ([#21](https://github.com/blairham/stack-spec/issues/21)) ([228966e](https://github.com/blairham/stack-spec/commit/228966e5d5e02ad18c48bf0d092f87330bef7911))
+* **backends:** plugins: version constraints ([#22](https://github.com/blairham/stack-spec/issues/22)) ([33b4f19](https://github.com/blairham/stack-spec/commit/33b4f196bc2018b364bb4ee6a684aca09f5dae62))
+* session kinds and engines with no Kubernetes cluster ([#25](https://github.com/blairham/stack-spec/issues/25)) ([b40ef01](https://github.com/blairham/stack-spec/commit/b40ef0126ba4ce35df391bd0b8e34c2835c39dc6))
+
 ## [0.3.0](https://github.com/blairham/stack-spec/compare/v0.2.0...v0.3.0) (2026-12-27)
 
 
