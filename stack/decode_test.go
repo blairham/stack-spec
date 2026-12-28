@@ -24,6 +24,24 @@ services:
     dependsOn:
       api: { condition: ready }
     replicas: 2
+    command: "web --port 8080 && echo done"
+    fsGroup: 1000
+    files:
+      - { path: /etc/web/app.conf, content: "listen 8080\n", mode: 0444 }
+    init:
+      - { name: migrate, command: "migrate up && seed" }
+      - name: warm
+        image: example.dev/warm:1
+        entrypoint: [/bin/warm]
+        ownEnvironment: true
+        environment: { MODE: fast }
+        files: [{ path: /etc/warm.conf, content: "x" }]
+    sidecars:
+      - name: proxy
+        image: example.dev/proxy:1
+        ports: [9091]
+        readiness: { tcp: { port: 9091 } }
+        resources: { cpuRequest: 10m }
   api:
     build:
       context: ./api
@@ -86,6 +104,23 @@ func TestDecodeFull(t *testing.T) {
 		},
 		DependsOn: map[string]stack.Dependency{"api": {Condition: stack.Ready}},
 		Replicas:  intp(2),
+		Command:   stack.ShellCommand("web --port 8080 && echo done"),
+		FSGroup:   intp(1000),
+		Files:     []stack.File{{Path: "/etc/web/app.conf", Content: "listen 8080\n", Mode: intp(0o444)}},
+		Init: []stack.Container{
+			{Name: "migrate", Command: stack.ShellCommand("migrate up && seed")},
+			{
+				Name: "warm", Image: "example.dev/warm:1", Entrypoint: stack.ArgsCommand("/bin/warm"),
+				OwnEnvironment: true, Environment: map[string]string{"MODE": "fast"},
+				Files: []stack.File{{Path: "/etc/warm.conf", Content: "x"}},
+			},
+		},
+		Sidecars: []stack.Container{{
+			Name: "proxy", Image: "example.dev/proxy:1",
+			Ports:     []stack.Port{{Container: 9091}},
+			Readiness: &stack.Readiness{TCP: &stack.TCPProbe{Port: "9091"}},
+			Resources: &stack.Resources{CPURequest: "10m"},
+		}},
 	}
 	if !reflect.DeepEqual(web, wantWeb) {
 		t.Errorf("web =\n%+v\nwant\n%+v", web, wantWeb)
@@ -101,8 +136,8 @@ func TestDecodeFull(t *testing.T) {
 			Context: "./api", Dockerfile: "Dockerfile.dev", Target: "dev",
 			Args: map[string]string{"VERSION": "1"},
 		},
-		Entrypoint:  []string{"/bin/api"},
-		Command:     []string{"serve", "--verbose"},
+		Entrypoint:  stack.ArgsCommand("/bin/api"),
+		Command:     stack.ArgsCommand("serve", "--verbose"),
 		Environment: map[string]string{"LOG_LEVEL": "info", "PORT": "8080"},
 		Secrets: map[string]stack.SecretRef{
 			"DB_PASSWORD": {Ref: "db-password", Key: "password"},
@@ -194,7 +229,15 @@ func TestDecodeRefuses(t *testing.T) {
 		{name: "replicas overflow", src: "services:\n  web:\n    replicas: 4294967296\n", want: "must be an integer between"},
 		{name: "replicas float", src: "services:\n  web:\n    replicas: 1.5\n", want: "must be an integer"},
 		{name: "readOnly string", src: "services:\n  web:\n    volumes: [{readOnly: \"yes\"}]\n", want: "must be true or false"},
-		{name: "command string", src: "services:\n  web:\n    command: serve\n", want: "must be a list"},
+		{name: "command empty string", src: "services:\n  web:\n    command: \"\"\n", want: "a shell command cannot be empty"},
+		{name: "command number", src: "services:\n  web:\n    command: 5\n", want: "must be a shell command line (a string) or an argument list"},
+		{name: "command mapping", src: "services:\n  web:\n    entrypoint: {a: b}\n", want: "services.web.entrypoint: must be a shell command line"},
+		{name: "fsGroup string", src: "services:\n  web:\n    fsGroup: staff\n", want: "services.web.fsGroup: must be an integer"},
+		{name: "file content and source", src: "services:\n  web:\n    files: [{path: /a, content: x, source: a}]\n", want: "stack.yaml:3:13: services.web.files[0]: needs exactly one of content and source"},
+		{name: "file neither", src: "services:\n  web:\n    files: [{path: /a}]\n", want: "needs exactly one of content and source"},
+		{name: "file unknown key", src: "services:\n  web:\n    files: [{path: /a, content: x, owner: me}]\n", want: `services.web.files[0].owner: unknown field "owner"`},
+		{name: "init not a list", src: "services:\n  web:\n    init: {name: a}\n", want: "services.web.init: must be a list"},
+		{name: "sidecar unknown key", src: "services:\n  web:\n    sidecars: [{name: a, replicas: 2}]\n", want: `services.web.sidecars[0].replicas: unknown field "replicas"`},
 		{name: "null key", src: "services:\n  ~: {}\n", want: "keys must be strings"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

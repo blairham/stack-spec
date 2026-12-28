@@ -53,6 +53,30 @@ func TestRequired(t *testing.T) {
 		t.Errorf("Required =\n%+v\nwant\n%+v", got, want)
 	}
 
+	model := engine.Required(decode(t, `services:
+  web:
+    image: x
+    command: "serve && wait"
+    fsGroup: 1000
+    init: [{ name: i, files: [{ path: /a, content: x }] }]
+    sidecars: [{ name: s, ports: [81], readiness: { tcp: { port: 81 } } }]
+`))
+	wantModel := []engine.Feature{
+		engine.FeatureFiles, engine.FeatureFSGroup, engine.FeatureInit,
+		engine.FeatureReadiness, engine.FeatureSidecars,
+	}
+	if !reflect.DeepEqual(model.Features, wantModel) {
+		t.Errorf("Required(model fields) = %v, want %v (a shell command needs nothing)", model.Features, wantModel)
+	}
+	err := engine.CheckStack("plain", engine.Capabilities{Features: []engine.Feature{engine.FeatureReadiness}},
+		decode(t, "services: { web: { image: x, sidecars: [{ name: s }], fsGroup: 1 } }\n"))
+	var ce *engine.CheckError
+	if !errors.As(err, &ce) || len(ce.Problems) != 2 ||
+		!strings.Contains(ce.Problems[0].Error(), "does not support sidecars") ||
+		!strings.Contains(ce.Problems[1].Error(), "does not support fs-group") {
+		t.Errorf("CheckStack of model fields the engine lacks = %v", err)
+	}
+
 	minimal := engine.Required(decode(t, "services: { web: { image: x, replicas: 1, ports: [80] } }\n"))
 	if len(minimal.Features) != 0 || len(minimal.Blocks) != 0 {
 		t.Errorf("Required(minimal) = %+v, want nothing", minimal)

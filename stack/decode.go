@@ -70,15 +70,14 @@ func decodeService(r *strictyaml.Reader, n *yaml.Node, path string) Service {
 	fields := map[string]strictyaml.Field{
 		"image":       func(v *yaml.Node, p string) { svc.Image = r.String(v, p) },
 		"build":       func(v *yaml.Node, p string) { svc.Build = decodeBuild(r, v, p) },
-		"entrypoint":  func(v *yaml.Node, p string) { svc.Entrypoint = r.Strings(v, p) },
-		"command":     func(v *yaml.Node, p string) { svc.Command = r.Strings(v, p) },
+		"entrypoint":  func(v *yaml.Node, p string) { svc.Entrypoint = decodeCommand(r, v, p) },
+		"command":     func(v *yaml.Node, p string) { svc.Command = decodeCommand(r, v, p) },
 		"environment": func(v *yaml.Node, p string) { svc.Environment = r.StringMap(v, p) },
-		"ports": func(v *yaml.Node, p string) {
-			svc.Ports = []Port{}
-			r.Sequence(v, p, func(_ int, pv *yaml.Node, pp string) {
-				svc.Ports = append(svc.Ports, decodePort(r, pv, pp))
-			})
-		},
+		"fsGroup":     func(v *yaml.Node, p string) { g := r.Int(v, p); svc.FSGroup = &g },
+		"files":       func(v *yaml.Node, p string) { svc.Files = decodeFiles(r, v, p) },
+		keyInit:       func(v *yaml.Node, p string) { svc.Init = decodeContainers(r, v, p) },
+		keySidecars:   func(v *yaml.Node, p string) { svc.Sidecars = decodeContainers(r, v, p) },
+		"ports":       func(v *yaml.Node, p string) { svc.Ports = decodePorts(r, v, p) },
 		"secrets": func(v *yaml.Node, p string) {
 			svc.Secrets = map[string]SecretRef{}
 			r.Entries(v, p, func(key string, _, sv *yaml.Node, sp string) {
@@ -121,16 +120,7 @@ func decodeService(r *strictyaml.Reader, n *yaml.Node, path string) Service {
 			})
 		},
 		"readiness": func(v *yaml.Node, p string) { svc.Readiness = decodeReadiness(r, v, p) },
-		"resources": func(v *yaml.Node, p string) {
-			res := &Resources{}
-			r.Mapping(v, p, map[string]strictyaml.Field{
-				"cpuRequest":    func(v *yaml.Node, p string) { res.CPURequest = r.String(v, p) },
-				"cpuLimit":      func(v *yaml.Node, p string) { res.CPULimit = r.String(v, p) },
-				"memoryRequest": func(v *yaml.Node, p string) { res.MemoryRequest = r.String(v, p) },
-				"memoryLimit":   func(v *yaml.Node, p string) { res.MemoryLimit = r.String(v, p) },
-			})
-			svc.Resources = res
-		},
+		"resources": func(v *yaml.Node, p string) { svc.Resources = decodeResources(r, v, p) },
 		"replicas": func(v *yaml.Node, p string) {
 			n := r.Int(v, p)
 			svc.Replicas = &n
@@ -233,4 +223,83 @@ func setBlock(m map[BlockKind]Block, k BlockKind, b Block) map[BlockKind]Block {
 	}
 	m[k] = b
 	return m
+}
+
+// decodeCommand reads a command: a string is a shell command line, a list
+// an argument list.
+func decodeCommand(r *strictyaml.Reader, n *yaml.Node, path string) *Command {
+	switch {
+	case n.Kind == yaml.SequenceNode:
+		return &Command{Args: r.Strings(n, path)}
+	case isText(n):
+		if n.Value == "" {
+			r.Errorf(n, path, "a shell command cannot be empty; write [] to clear the image's")
+			return nil
+		}
+		return &Command{Shell: n.Value}
+	}
+	r.Errorf(n, path, "must be a shell command line (a string) or an argument list")
+	return nil
+}
+
+// isText reports whether n is a string scalar.
+func isText(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.Tag == "!!str" }
+
+func decodeFiles(r *strictyaml.Reader, n *yaml.Node, path string) []File {
+	out := []File{}
+	r.Sequence(n, path, func(_ int, fv *yaml.Node, fp string) {
+		var f File
+		var hasContent, hasSource bool
+		r.Mapping(fv, fp, map[string]strictyaml.Field{
+			"path":    func(v *yaml.Node, p string) { f.Path = r.String(v, p) },
+			"content": func(v *yaml.Node, p string) { hasContent = true; f.Content = r.String(v, p) },
+			"source":  func(v *yaml.Node, p string) { hasSource = true; f.Source = r.String(v, p) },
+			"mode":    func(v *yaml.Node, p string) { m := r.Int(v, p); f.Mode = &m },
+		})
+		if fv.Kind == yaml.MappingNode && hasContent == hasSource {
+			r.Errorf(fv, fp, "needs exactly one of content and source")
+		}
+		out = append(out, f)
+	})
+	return out
+}
+
+func decodeContainers(r *strictyaml.Reader, n *yaml.Node, path string) []Container {
+	out := []Container{}
+	r.Sequence(n, path, func(_ int, cv *yaml.Node, cp string) {
+		var c Container
+		r.Mapping(cv, cp, map[string]strictyaml.Field{
+			"name":           func(v *yaml.Node, p string) { c.Name = r.String(v, p) },
+			"image":          func(v *yaml.Node, p string) { c.Image = r.String(v, p) },
+			"entrypoint":     func(v *yaml.Node, p string) { c.Entrypoint = decodeCommand(r, v, p) },
+			"command":        func(v *yaml.Node, p string) { c.Command = decodeCommand(r, v, p) },
+			"environment":    func(v *yaml.Node, p string) { c.Environment = r.StringMap(v, p) },
+			"ownEnvironment": func(v *yaml.Node, p string) { c.OwnEnvironment = r.Bool(v, p) },
+			"ports":          func(v *yaml.Node, p string) { c.Ports = decodePorts(r, v, p) },
+			"readiness":      func(v *yaml.Node, p string) { c.Readiness = decodeReadiness(r, v, p) },
+			"resources":      func(v *yaml.Node, p string) { c.Resources = decodeResources(r, v, p) },
+			"files":          func(v *yaml.Node, p string) { c.Files = decodeFiles(r, v, p) },
+		})
+		out = append(out, c)
+	})
+	return out
+}
+
+func decodePorts(r *strictyaml.Reader, n *yaml.Node, path string) []Port {
+	out := []Port{}
+	r.Sequence(n, path, func(_ int, pv *yaml.Node, pp string) {
+		out = append(out, decodePort(r, pv, pp))
+	})
+	return out
+}
+
+func decodeResources(r *strictyaml.Reader, n *yaml.Node, path string) *Resources {
+	res := &Resources{}
+	r.Mapping(n, path, map[string]strictyaml.Field{
+		"cpuRequest":    func(v *yaml.Node, p string) { res.CPURequest = r.String(v, p) },
+		"cpuLimit":      func(v *yaml.Node, p string) { res.CPULimit = r.String(v, p) },
+		"memoryRequest": func(v *yaml.Node, p string) { res.MemoryRequest = r.String(v, p) },
+		"memoryLimit":   func(v *yaml.Node, p string) { res.MemoryLimit = r.String(v, p) },
+	})
+	return res
 }

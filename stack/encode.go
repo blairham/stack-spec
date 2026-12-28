@@ -139,8 +139,8 @@ func encodeService(svc Service) *yaml.Node {
 		bm.add("args", stringMap(b.Args))
 		m.add("build", bm.n)
 	}
-	m.add("entrypoint", seq(svc.Entrypoint))
-	m.add("command", seq(svc.Command))
+	m.add("entrypoint", encodeCommand(svc.Entrypoint))
+	m.add("command", encodeCommand(svc.Command))
 	m.add("environment", stringMap(svc.Environment))
 	m.add("ports", encodePorts(svc.Ports))
 	m.add("secrets", encodeSecrets(svc.Secrets))
@@ -149,19 +149,92 @@ func encodeService(svc Service) *yaml.Node {
 	if rd := svc.Readiness; rd != nil {
 		m.add("readiness", encodeReadiness(rd))
 	}
-	if r := svc.Resources; r != nil {
-		rm := newMapping()
-		rm.add("cpuRequest", optStr(r.CPURequest))
-		rm.add("cpuLimit", optStr(r.CPULimit))
-		rm.add("memoryRequest", optStr(r.MemoryRequest))
-		rm.add("memoryLimit", optStr(r.MemoryLimit))
-		m.add("resources", rm.n)
-	}
+	m.add("resources", encodeResources(svc.Resources))
 	if svc.Replicas != nil {
 		m.add("replicas", intNode(*svc.Replicas))
 	}
+	if svc.FSGroup != nil {
+		m.add("fsGroup", intNode(*svc.FSGroup))
+	}
+	m.add("files", encodeFiles(svc.Files))
+	m.add(keyInit, encodeContainers(svc.Init))
+	m.add(keySidecars, encodeContainers(svc.Sidecars))
 	encodeBlocks(m, svc.Blocks)
 	return m.n
+}
+
+func encodeCommand(c *Command) *yaml.Node {
+	switch {
+	case c == nil:
+		return nil
+	case c.Shell != "":
+		return str(c.Shell)
+	case c.Args == nil:
+		return seq([]string{})
+	}
+	return seq(c.Args)
+}
+
+func encodeResources(r *Resources) *yaml.Node {
+	if r == nil {
+		return nil
+	}
+	rm := newMapping()
+	rm.add("cpuRequest", optStr(r.CPURequest))
+	rm.add("cpuLimit", optStr(r.CPULimit))
+	rm.add("memoryRequest", optStr(r.MemoryRequest))
+	rm.add("memoryLimit", optStr(r.MemoryLimit))
+	return rm.n
+}
+
+// encodeFiles writes each file's content, or its source while it is still
+// unread, so a stack that crosses a process needs no root on the far side
+// once [Load] has read it.
+func encodeFiles(files []File) *yaml.Node {
+	if files == nil {
+		return nil
+	}
+	fs := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, f := range files {
+		fm := newMapping()
+		fm.add("path", str(f.Path))
+		if f.Source != "" {
+			fm.add("source", str(f.Source))
+		} else {
+			fm.add("content", str(f.Content))
+		}
+		if f.Mode != nil {
+			fm.add("mode", intNode(*f.Mode))
+		}
+		fs.Content = append(fs.Content, fm.n)
+	}
+	return fs
+}
+
+func encodeContainers(cs []Container) *yaml.Node {
+	if cs == nil {
+		return nil
+	}
+	out := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, c := range cs {
+		cm := newMapping()
+		cm.add("name", str(c.Name))
+		cm.add("image", optStr(c.Image))
+		cm.add("entrypoint", encodeCommand(c.Entrypoint))
+		cm.add("command", encodeCommand(c.Command))
+		cm.add("environment", stringMap(c.Environment))
+		if c.OwnEnvironment {
+			cm.add("ownEnvironment", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
+		}
+		cm.add("ports", encodePorts(c.Ports))
+		if c.Readiness != nil {
+			cm.add("readiness", encodeReadiness(c.Readiness))
+		}
+		cm.add("resources", encodeResources(c.Resources))
+		cm.add("files", encodeFiles(c.Files))
+		out.Content = append(out.Content, cm.n)
+	}
+	return out
 }
 
 func encodePorts(ports []Port) *yaml.Node {
