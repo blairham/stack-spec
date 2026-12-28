@@ -112,6 +112,10 @@ type DriverInfo struct {
 	// options_schema is the JSON schema of the driver's options; empty when
 	// it takes none.
 	OptionsSchema []byte `protobuf:"bytes,2,opt,name=options_schema,json=optionsSchema,proto3" json:"options_schema,omitempty"`
+	// sessions are the session kinds the driver's engines run on, when the
+	// driver says before an engine is opened (engine.KindedDriver); empty
+	// means kubernetes alone.
+	Sessions      []string `protobuf:"bytes,3,rep,name=sessions,proto3" json:"sessions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -156,6 +160,13 @@ func (x *DriverInfo) GetName() string {
 func (x *DriverInfo) GetOptionsSchema() []byte {
 	if x != nil {
 		return x.OptionsSchema
+	}
+	return nil
+}
+
+func (x *DriverInfo) GetSessions() []string {
+	if x != nil {
+		return x.Sessions
 	}
 	return nil
 }
@@ -2300,11 +2311,12 @@ const file_stackspec_engine_v1_engine_proto_rawDesc = "" +
 	"\n" +
 	" stackspec/engine/v1/engine.proto\x12\x13stackspec.engine.v1\"\a\n" +
 	"\x05Empty\"\x0f\n" +
-	"\rDriverRequest\"G\n" +
+	"\rDriverRequest\"c\n" +
 	"\n" +
 	"DriverInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12%\n" +
-	"\x0eoptions_schema\x18\x02 \x01(\fR\roptionsSchema\"0\n" +
+	"\x0eoptions_schema\x18\x02 \x01(\fR\roptionsSchema\x12\x1a\n" +
+	"\bsessions\x18\x03 \x03(\tR\bsessions\"0\n" +
 	"\vOpenRequest\x12!\n" +
 	"\foptions_yaml\x18\x01 \x01(\fR\voptionsYaml\"v\n" +
 	"\tOpenReply\x12\x0e\n" +

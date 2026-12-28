@@ -19,10 +19,15 @@ import (
 
 // remoteDriver is an engine plugin's driver.
 type remoteDriver struct {
-	client enginev1.EngineClient
-	schema *plugin.Schema
-	name   string
+	client   enginev1.EngineClient
+	schema   *plugin.Schema
+	name     string
+	sessions []engine.SessionKind
 }
+
+// Sessions implements engine.KindedDriver: the kinds the plugin's driver
+// reported, empty (kubernetes alone) when it reported none.
+func (d *remoteDriver) Sessions() []engine.SessionKind { return d.sessions }
 
 // NewDriver asks the plugin on c for its driver and returns it as an
 // engine.Driver.
@@ -33,6 +38,9 @@ func NewDriver(ctx context.Context, c *Conn) (engine.Driver, error) {
 		return nil, fromStatus(err)
 	}
 	d := &remoteDriver{client: client, name: info.GetName()}
+	for _, k := range info.GetSessions() {
+		d.sessions = append(d.sessions, engine.SessionKind(k))
+	}
 	if len(info.GetOptionsSchema()) > 0 {
 		var s plugin.Schema
 		if err := json.Unmarshal(info.GetOptionsSchema(), &s); err != nil {

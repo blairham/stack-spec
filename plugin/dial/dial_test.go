@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -109,8 +110,17 @@ func TestEntryOverTheWire(t *testing.T) {
 	if d.Name() != "fake" {
 		t.Fatalf("name %q", d.Name())
 	}
+	// The session kinds cross before any engine is opened.
+	kinds := engine.SessionsOf(d)
+	if !slices.Equal(kinds, engine.SessionKinds()) {
+		t.Errorf("SessionsOf the dialed driver = %v, want %v", kinds, engine.SessionKinds())
+	}
+	var sessions []backends.SessionKind
+	for _, k := range kinds {
+		sessions = append(sessions, backends.SessionKind(k))
+	}
 	reg := backends.NewRegistry()
-	if err := reg.AddEngine(backends.Entry{Name: d.Name(), Options: d.Options}); err != nil {
+	if err := reg.AddEngine(backends.Entry{Name: d.Name(), Options: d.Options, Sessions: sessions}); err != nil {
 		t.Fatal(err)
 	}
 }

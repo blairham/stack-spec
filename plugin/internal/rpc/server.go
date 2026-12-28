@@ -64,6 +64,11 @@ func NewServer(d engine.Driver) *Server {
 // Driver implements enginev1.EngineServer.
 func (s *Server) Driver(context.Context, *enginev1.DriverRequest) (*enginev1.DriverInfo, error) {
 	info := &enginev1.DriverInfo{Name: s.driver.Name()}
+	if k, ok := s.driver.(engine.KindedDriver); ok {
+		for _, kind := range k.Sessions() {
+			info.Sessions = append(info.Sessions, string(kind))
+		}
+	}
 	if o := s.driver.Options(); o != nil {
 		b, err := json.Marshal(plugin.SchemaOf(o))
 		if err != nil {

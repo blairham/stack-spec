@@ -35,6 +35,11 @@ type fakeDriver struct{}
 
 func (fakeDriver) Name() string { return "fake" }
 func (fakeDriver) Options() any { return &fakeOptions{} }
+
+// Sessions makes the fake an engine.KindedDriver, matching its engines'
+// capabilities.
+func (fakeDriver) Sessions() []engine.SessionKind { return engine.SessionKinds() }
+
 func (fakeDriver) Open(o any) (engine.Engine, error) {
 	opts, _ := o.(*fakeOptions) //nolint:errcheck // nil means defaults
 	if opts == nil {

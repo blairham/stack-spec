@@ -40,8 +40,18 @@ m := launch.New(launch.Options{Host: "mytool"}) // plugin-registry's shared plug
 defer m.Close()
 d, err := dial.Engine(ctx, m, launch.Spec{Path: path, Name: "stack/engine/web"})
 err = engines.Register(d)                           // an engine.Registry
-err = backendsReg.AddEngine(backends.Entry{Name: d.Name(), Options: d.Options})
+var sessions []backends.SessionKind
+for _, k := range engine.SessionsOf(d) {                // what the plugin's driver reported
+	sessions = append(sessions, backends.SessionKind(k))
+}
+err = backendsReg.AddEngine(backends.Entry{Name: d.Name(), Options: d.Options, Sessions: sessions})
 ```
+
+The driver reports the session kinds its engines run on before one is opened: a plugin whose driver
+is an `engine.KindedDriver` (a `Sessions` method) sends them with its name and options schema, and
+the dialed driver is a `KindedDriver` too. `engine.SessionsOf` returns kubernetes alone for a driver
+that says nothing. The kinds go in the backends entry, so `Resolve` knows that a docker-only engine
+needs no cluster.
 
 The driver's `Options` returns `*plugin.RawOptions`: YAML checked against the JSON schema the plugin
 reports, so `backends.Resolve` and `backends.Override` decode a backend's `engineOptions` for it

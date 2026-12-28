@@ -49,6 +49,10 @@ message DriverInfo {
   // options_schema is the JSON schema of the driver's options; empty when
   // it takes none.
   bytes options_schema = 2;
+  // sessions are the session kinds the driver's engines run on, when the
+  // driver says before an engine is opened (engine.KindedDriver); empty
+  // means kubernetes alone.
+  repeated string sessions = 3;
 }
 
 message OpenRequest {
