@@ -68,6 +68,7 @@ func runEngine(t tester, h EngineHarness) {
 		{name: "Capabilities", f: es.capabilities},
 		{name: "CheckRefusesUnclaimedBlock", f: es.checkBlock},
 		{name: "CheckRefusesMissingFeature", f: es.checkFeature},
+		{name: "CheckSession", f: es.checkSession},
 		{name: "StatusOfMissingEnvironment", f: es.statusMissing},
 		{name: "Up", f: es.up},
 		{name: "Status", f: es.status},
@@ -226,6 +227,72 @@ func (es *engineSuite) checkFeature(t tester) {
 	if !errors.As(err, &ce) || ce.Feature != missing {
 		t.Errorf("Check of a stack needing %s = %v, want a *engine.CapabilityError for it", missing, err)
 	}
+}
+
+// checkSession checks that the harness's session is a kind the engine runs
+// on, and that Check refuses a session of every kind it does not, with a
+// *engine.SessionKindError naming the engine and the kind, before it reaches
+// for the session. It skips for an engine that runs on every kind.
+func (es *engineSuite) checkSession(t tester) {
+	caps := es.eng.Capabilities()
+	if have := engine.KindOf(es.sess); !caps.Accepts(have) {
+		t.Errorf("the harness's session is of kind %s, which engine %q does not run on (it accepts %v)",
+			have, es.eng.Name(), caps.SessionKinds())
+	}
+	refused := 0
+	for _, k := range engine.SessionKinds() {
+		if caps.Accepts(k) {
+			continue
+		}
+		refused++
+		err := es.eng.Check(t.Context(), es.s, stubSession(k))
+		var se *engine.SessionKindError
+		// The error names the engine as backends know it, its driver's name;
+		// the Name check covers an engine that disagrees.
+		if want := es.h.Driver.Name(); !errors.As(err, &se) || se.Session != k || se.Engine != want {
+			t.Errorf("Check on a %s session = %v, want a *engine.SessionKindError for engine %q and kind %s",
+				k, err, want, k)
+		}
+	}
+	if refused == 0 {
+		t.Skipf("engine %q runs on every session kind", es.eng.Name())
+	}
+}
+
+// stubProvider names the provider of the suite's stub sessions.
+const stubProvider = "conformance-stub"
+
+// stubError is what a stub session returns when an engine reaches for it.
+type stubError string
+
+func (e stubError) Error() string { return string(e) }
+
+const errStub stubError = "conformance: a stub session, for refusing; it reaches nothing"
+
+// stubSession returns a session of kind k that reaches nothing: an engine
+// that does not run on k must refuse it without using it.
+func stubSession(k engine.SessionKind) engine.Session {
+	base := stubKube{cluster: engine.Cluster{Provider: stubProvider, Name: "stub-" + string(k), ID: "stub-" + string(k)}}
+	if k == engine.SessionDocker {
+		return stubDocker{base}
+	}
+	return base
+}
+
+type stubKube struct{ cluster engine.Cluster }
+
+func (s stubKube) Cluster() engine.Cluster                  { return s.cluster }
+func (stubKube) Kubeconfig(context.Context) ([]byte, error) { return nil, errStub }
+
+type stubDocker struct{ stubKube }
+
+func (stubDocker) Kind() engine.SessionKind { return engine.SessionDocker }
+func (stubDocker) Kubeconfig(context.Context) ([]byte, error) {
+	return nil, engine.ErrNotKubernetes
+}
+
+func (stubDocker) Docker(context.Context) (engine.DockerEndpoint, error) {
+	return engine.DockerEndpoint{}, errStub
 }
 
 func (es *engineSuite) statusMissing(t tester) {

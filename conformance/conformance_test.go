@@ -101,6 +101,7 @@ type fakeEngine struct {
 	name     string
 	fault    string
 	features []engine.Feature
+	sessions []engine.SessionKind
 }
 
 type fakeEnv struct {
@@ -137,12 +138,17 @@ func (f *fakeEngine) Capabilities() engine.Capabilities {
 	if f.fault == "unsorted" {
 		slices.Reverse(feats)
 	}
-	return engine.Capabilities{Features: feats, Blocks: []stack.BlockKind{stack.Compose}}
+	return engine.Capabilities{Features: feats, Blocks: []stack.BlockKind{stack.Compose}, Sessions: f.sessions}
 }
 
-func (f *fakeEngine) Check(_ context.Context, s *stack.Stack, _ engine.Session) error {
+func (f *fakeEngine) Check(_ context.Context, s *stack.Stack, sess engine.Session) error {
 	if f.fault == "check" {
 		return nil
+	}
+	if f.fault != "session" {
+		if err := engine.CheckSession(f.name, f.Capabilities(), sess); err != nil {
+			return err
+		}
 	}
 	return engine.CheckStack(f.name, f.Capabilities(), s)
 }
@@ -283,6 +289,14 @@ func (fakeSession) Cluster() engine.Cluster {
 }
 func (fakeSession) Kubeconfig(context.Context) ([]byte, error) { return nil, nil }
 
+// fakeDockerSession is a docker session to nothing.
+type fakeDockerSession struct{ fakeSession }
+
+func (fakeDockerSession) Kind() engine.SessionKind { return engine.SessionDocker }
+func (fakeDockerSession) Docker(context.Context) (engine.DockerEndpoint, error) {
+	return engine.DockerEndpoint{Host: "unix:///run/fake.sock"}, nil
+}
+
 func harness(eng *fakeEngine) EngineHarness {
 	return EngineHarness{
 		Driver:  fakeDriver{eng: eng},
@@ -305,8 +319,36 @@ func TestEngineSuitePassesAConformingEngine(t *testing.T) {
 			t.Errorf("%s = %s", name, res)
 		}
 	}
-	if len(results) != 16 {
-		t.Errorf("ran %d checks, want 16: %v", len(results), results)
+	if len(results) != 17 {
+		t.Errorf("ran %d checks, want 17: %v", len(results), results)
+	}
+}
+
+// TestEngineSuiteChecksSessionKinds: a docker-only engine on a docker session
+// conforms, refusing the suite's kubernetes stub; one that runs on both
+// skips the check; a harness session the engine does not run on fails it.
+func TestEngineSuiteChecksSessionKinds(t *testing.T) {
+	docker := newFake("")
+	docker.sessions = []engine.SessionKind{engine.SessionDocker}
+	h := harness(docker)
+	h.Session = func(context.Context) (engine.Session, error) { return fakeDockerSession{}, nil }
+	results := outcomes(t, func(r tester) { runEngine(r, h) })
+	if got := failures(results); len(got) != 0 || results["CheckSession"] != "pass" {
+		t.Errorf("a docker-only engine on a docker session: failed %v, CheckSession %s", got, results["CheckSession"])
+	}
+
+	both := newFake("")
+	both.sessions = engine.SessionKinds()
+	results = outcomes(t, func(r tester) { runEngine(r, harness(both)) })
+	if !strings.HasPrefix(results["CheckSession"], "skip") {
+		t.Errorf("an engine that runs on every kind: CheckSession %s, want skipped", results["CheckSession"])
+	}
+
+	// The docker-only engine handed a kubernetes session: CheckSession says
+	// the harness is wrong, and Up, which Check refuses, fails too.
+	results = outcomes(t, func(r tester) { runEngine(r, harness(docker)) })
+	if !strings.HasPrefix(results["CheckSession"], "fail") {
+		t.Errorf("a harness session the engine does not run on: CheckSession %s, want failed", results["CheckSession"])
 	}
 }
 
@@ -314,7 +356,8 @@ func TestEngineSuiteCatchesFaults(t *testing.T) {
 	for fault, want := range map[string][]string{
 		"name":       {"Name", "Up"},
 		"unsorted":   {"Capabilities"},
-		"check":      {"CheckRefusesMissingFeature", "CheckRefusesUnclaimedBlock"},
+		"check":      {"CheckRefusesMissingFeature", "CheckRefusesUnclaimedBlock", "CheckSession"},
+		"session":    {"CheckSession"},
 		"missing":    {"Down", "StatusOfMissingEnvironment"},
 		"events":     {"Up"},
 		"not-ready":  {"Kill", "Restart", "Scale", "Status"},
