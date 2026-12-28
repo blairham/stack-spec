@@ -105,6 +105,7 @@ func decodeBackend(r *strictyaml.Reader, n *yaml.Node, path string) Backend {
 			on := r.Bool(v, p)
 			b.VCluster = &on
 		},
+		sectionAddons: func(v *yaml.Node, p string) { b.Addons = decodeAddons(r, v, p, options) },
 		"blocks": func(v *yaml.Node, p string) {
 			b.Blocks = map[string]Block{}
 			r.Entries(v, p, func(key string, _, bv *yaml.Node, bp string) {

@@ -40,7 +40,9 @@ func (e *OverrideError) Error() string {
 //
 // A path is the key [Resolved.OptionLayers] reports, optionally followed by
 // nested keys: "cluster.<key>" (the provider's options), "engine.<key>",
-// "vcluster.<key>" (only when the vcluster is on) or "blocks.<name>.<key>".
+// "vcluster.<key>" (only when the vcluster is on), "addons.<name>.<key>"
+// (only for an add-on the backend enables; an override never enables one)
+// or "blocks.<name>.<key>".
 // "cluster.limits.cpu=2" sets cpu inside limits and keeps the rest. A value
 // is YAML, so "cluster.zones=[a, b]" is a list; an empty value is the empty
 // string. Values are decoded strictly against the registered options types,
@@ -89,7 +91,8 @@ type overrider struct {
 // target is the options value one override reaches.
 type target struct {
 	v      *Value[any]
-	block  string // set for a tool block
+	block  string      // set for a tool block
+	addon  *AddonValue // set for an add-on, whose Layer follows v's
 	kind   Kind
 	name   string
 	prefix string // "cluster", "engine", "vcluster" or "blocks.<name>"
@@ -141,6 +144,9 @@ func (o *overrider) apply(assignment string, l Layer) {
 	o.r.OptionLayers[key] = l
 	if rank(l) < rank(t.v.Layer) {
 		*t.v = Value[any]{Value: t.v.Value, Layer: l}
+		if t.addon != nil {
+			t.addon.Layer, t.addon.Backend = l, ""
+		}
 	}
 }
 
@@ -160,6 +166,28 @@ func (o *overrider) target(assignment string, l Layer, segs []string) (target, [
 			return t, nil, false
 		}
 		t = target{v: &r.VClusterOptions, kind: KindVCluster, name: keyVCluster, prefix: keyVCluster}
+	case sectionAddons:
+		if len(segs) < 2 {
+			o.fail(assignment, l, "name an add-on: addons.<name>.<key>")
+			return t, nil, false
+		}
+		i := slices.IndexFunc(r.Addons, func(a AddonValue) bool { return a.Name == segs[1] })
+		if i < 0 {
+			o.fail(assignment, l, fmt.Sprintf("add-on %q is not enabled; enable it with --addon or in the file", segs[1]))
+			return t, nil, false
+		}
+		a := &r.Addons[i]
+		t = target{
+			v: &Value[any]{Value: a.Options, Layer: a.Layer}, addon: a,
+			kind: KindAddon, name: a.Name, prefix: sectionAddons + "." + a.Name,
+		}
+		if t.v.Value == nil {
+			o.problems = append(o.problems, &OptionError{
+				Kind: t.kind, Name: t.name, Option: strings.Join(segs, "."), Message: msgNoOptions,
+			})
+			return t, nil, false
+		}
+		return t, segs[2:], true
 	case "blocks":
 		if len(segs) < 2 {
 			o.fail(assignment, l, "name a block: blocks.<name>.<key>")
@@ -167,7 +195,7 @@ func (o *overrider) target(assignment string, l Layer, segs []string) (target, [
 		}
 		return o.block(segs[1], l, segs[2:])
 	default:
-		o.fail(assignment, l, fmt.Sprintf("unknown section %q; want cluster, engine, vcluster or blocks", segs[0]))
+		o.fail(assignment, l, fmt.Sprintf("unknown section %q; want cluster, engine, vcluster, addons or blocks", segs[0]))
 		return t, nil, false
 	}
 	if t.v.Value == nil {

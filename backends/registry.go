@@ -22,6 +22,9 @@ const (
 	// KindVCluster is the vcluster layer's options, registered with
 	// [Registry.AddVCluster].
 	KindVCluster Kind = "vcluster"
+	// KindAddon is an add-on installed on the cluster, registered with
+	// [Registry.AddAddon].
+	KindAddon Kind = "add-on"
 )
 
 // Entry describes a cluster provider or an engine to the backends package:
@@ -58,6 +61,7 @@ func NewRegistry() *Registry {
 		KindEngine:   {},
 		KindBlock:    {},
 		KindVCluster: {},
+		KindAddon:    {},
 	}}
 }
 
@@ -79,6 +83,10 @@ func (r *Registry) AddProvider(e Entry) error { return r.add(KindProvider, e) }
 
 // AddEngine registers an engine, with the same rules as [Registry.AddProvider].
 func (r *Registry) AddEngine(e Entry) error { return r.add(KindEngine, e) }
+
+// AddAddon registers an add-on a backend may list under addons:, with the
+// same rules as [Registry.AddProvider].
+func (r *Registry) AddAddon(e Entry) error { return r.add(KindAddon, e) }
 
 // AddBlock registers a tool's backend block, with the same rules.
 func (r *Registry) AddBlock(b BlockDecoder) error {
