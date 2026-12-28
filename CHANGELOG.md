@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/blairham/stack-spec/compare/v0.5.0...v0.6.0) (2026-12-28)
+
+
+### Added
+
+* **stack:** encode a stack back to stack.yaml ([#38](https://github.com/blairham/stack-spec/issues/38)) ([0001da5](https://github.com/blairham/stack-spec/commit/0001da5fea7b43bd44d74de8255f22d21103fcd7)), closes [#36](https://github.com/blairham/stack-spec/issues/36)
+
 ## [0.5.0](https://github.com/blairham/stack-spec/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 
