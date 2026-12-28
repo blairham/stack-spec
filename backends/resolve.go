@@ -83,6 +83,10 @@ type Resolved struct {
 	// Addons are the add-ons to install, in order: the lowest layer that
 	// listed each decides its place, and --addon appends. Empty when none.
 	Addons []AddonValue
+	// Plugins are the version constraints of both files, sorted by
+	// address: the project file's wins over the user file's, address by
+	// address. Empty when neither file has any.
+	Plugins []Plugin
 }
 
 // Record is how an environment was made. A tool keeps it with the
@@ -168,6 +172,7 @@ func (r *resolver) resolve() (*Resolved, error) {
 	r.vclusterOptions()
 	r.blocks()
 	r.addons()
+	r.plugins()
 	if len(r.problems) > 0 {
 		return nil, &ValidationError{Problems: r.problems}
 	}

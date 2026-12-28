@@ -11,6 +11,8 @@
 // passes both in, and this package reads nothing else.
 //
 //	default: local
+//	plugins:
+//	  cluster/provider/eks: ">= 0.1, < 0.2"
 //	defaults:
 //	  engine: k8s
 //	backends:
@@ -36,6 +38,10 @@
 // [Registry.AddAddon]) and enabled, which defaults to true. Lists layer
 // rather than replace: lower layers come first, a higher layer naming the
 // same add-on merges its options in place, and enabled: false removes it.
+//
+// plugins: maps a plugin address to a version constraint. The project
+// file's entry wins over the user file's, address by address, and
+// [Resolved.Plugins] holds the result for the tool's plugin host.
 //
 // [Resolve] combines, in order of precedence, command-line flags, the chosen
 // backend, project defaults, user defaults and the built-in default, and
@@ -68,6 +74,10 @@ type File struct {
 	Defaults Backend
 	// Backends are keyed by name.
 	Backends map[string]Backend
+	// Plugins are version constraints by plugin address. They sit outside
+	// the backends because a tool's lock pins one version per address,
+	// whichever backend runs.
+	Plugins map[string]Plugin
 	// Default names the backend used when no flag chooses one.
 	Default string
 	// name is the file's name, for locating problems found later.
