@@ -43,6 +43,26 @@ func KindOf(s Session) SessionKind {
 	return SessionKubernetes
 }
 
+// KindedDriver is a [Driver] that says which kinds of session its engines
+// run on before one is opened, so a host can register the engine (a
+// backends entry's Sessions) without options or the machine's tools. It
+// says what [Capabilities.Sessions] of its engines would.
+type KindedDriver interface {
+	Driver
+	Sessions() []SessionKind
+}
+
+// SessionsOf returns the session kinds d's engines run on, sorted: what its
+// Sessions method says, or [SessionKubernetes] alone for a driver without
+// one, so every driver written before session kinds existed is a
+// Kubernetes one.
+func SessionsOf(d Driver) []SessionKind {
+	if k, ok := d.(KindedDriver); ok {
+		return Capabilities{Sessions: k.Sessions()}.SessionKinds()
+	}
+	return []SessionKind{SessionKubernetes}
+}
+
 // DockerSession is a session of kind [SessionDocker]: a connection to a
 // container runtime's Docker API instead of a Kubernetes cluster.
 type DockerSession interface {

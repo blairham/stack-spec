@@ -97,3 +97,37 @@ func TestCheckSession(t *testing.T) {
 		}
 	}
 }
+
+type plainDriver struct{}
+
+func (plainDriver) Name() string                    { return "plain" }
+func (plainDriver) Options() any                    { return nil }
+func (plainDriver) Open(any) (engine.Engine, error) { return nil, nil } //nolint:nilnil // never opened
+
+type kindedDriver struct {
+	plainDriver
+	kinds []engine.SessionKind
+}
+
+func (d kindedDriver) Sessions() []engine.SessionKind { return d.kinds }
+
+func TestSessionsOf(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		d    engine.Driver
+		want []engine.SessionKind
+	}{
+		{"no Sessions method", plainDriver{}, []engine.SessionKind{engine.SessionKubernetes}},
+		{"empty", kindedDriver{}, []engine.SessionKind{engine.SessionKubernetes}},
+		{"docker", kindedDriver{kinds: []engine.SessionKind{engine.SessionDocker}}, []engine.SessionKind{engine.SessionDocker}},
+		{
+			"both, sorted",
+			kindedDriver{kinds: []engine.SessionKind{engine.SessionKubernetes, engine.SessionDocker}},
+			[]engine.SessionKind{engine.SessionDocker, engine.SessionKubernetes},
+		},
+	} {
+		if got := engine.SessionsOf(c.d); !slices.Equal(got, c.want) {
+			t.Errorf("%s: SessionsOf = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
